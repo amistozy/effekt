@@ -309,13 +309,13 @@ fn Typer::check_call_to(
   if !implicit_vargs.is_empty() {
     self.st.ann = {
       ..self.st.ann,
-      impl_vargs: self.st.ann.impl_vargs.add(call.uid, implicit_vargs),
+      impl_vargs: self.st.ann.impl_vargs.insert(call.uid, implicit_vargs),
     }
   }
   if !implicit_bargs.is_empty() {
     self.st.ann = {
       ..self.st.ann,
-      impl_bargs: self.st.ann.impl_bargs.add(call.uid, implicit_bargs),
+      impl_bargs: self.st.ann.impl_bargs.insert(call.uid, implicit_bargs),
     }
   }
 
@@ -325,7 +325,7 @@ fn Typer::check_call_to(
   // annotate the call node with the inferred type arguments
   self.st.ann = {
     ..self.st.ann,
-    type_args: self.st.ann.type_args.add(call.uid, type_args),
+    type_args: self.st.ann.type_args.insert(call.uid, type_args),
   }
 
   // (7) find the capabilities for the effects of the callee
@@ -334,7 +334,7 @@ fn Typer::check_call_to(
   })
   self.st.ann = {
     ..self.st.ann,
-    cap_args: self.st.ann.cap_args.add(call.uid, capabilities),
+    cap_args: self.st.ann.cap_args.insert(call.uid, capabilities),
   }
 
   let capt_params = capt_args[bargs.length() + implicit_bargs.length():].to_owned()

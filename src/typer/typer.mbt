@@ -56,18 +56,18 @@ pub(all) struct Annotations {
 ///|
 pub fn Annotations::Annotations() -> Annotations {
   {
-    value: @hashmap.HashMap::new(),
-    block: @hashmap.HashMap::new(),
-    effect: @hashmap.HashMap::new(),
-    capt: @hashmap.HashMap::new(),
-    type_args: @hashmap.HashMap::new(),
-    bound_caps: @hashmap.HashMap::new(),
-    cap_receiver: @hashmap.HashMap::new(),
-    implicit_calls: @hashmap.HashMap::new(),
-    cap_args: @hashmap.HashMap::new(),
-    impl_vargs: @hashmap.HashMap::new(),
-    impl_bargs: @hashmap.HashMap::new(),
-    symbols: @hashmap.HashMap::new(),
+    value: @hashmap.HashMap::empty(),
+    block: @hashmap.HashMap::empty(),
+    effect: @hashmap.HashMap::empty(),
+    capt: @hashmap.HashMap::empty(),
+    type_args: @hashmap.HashMap::empty(),
+    bound_caps: @hashmap.HashMap::empty(),
+    cap_receiver: @hashmap.HashMap::empty(),
+    implicit_calls: @hashmap.HashMap::empty(),
+    cap_args: @hashmap.HashMap::empty(),
+    impl_vargs: @hashmap.HashMap::empty(),
+    impl_bargs: @hashmap.HashMap::empty(),
+    symbols: @hashmap.HashMap::empty(),
   }
 }
 
@@ -344,7 +344,7 @@ fn[T] Typer::panic(self : Typer, msg : String) -> T raise EffektError {
 /// candidate does not leave its choice behind; `commit` flushes the table into
 /// the `Context`.
 fn Typer::assign_symbol(self : Typer, uid : Int32, sym : Sym) -> Unit {
-  self.st.ann = { ..self.st.ann, symbols: self.st.ann.symbols.add(uid, sym), }
+  self.st.ann = { ..self.st.ann, symbols: self.st.ann.symbols.insert(uid, sym), }
 }
 
 ///|
@@ -538,22 +538,22 @@ pub fn Typer::lookup_capture(self : Typer, s : Sym) -> Captures {
 
 ///|
 fn Typer::annotate_value(self : Typer, uid : Int32, t : ValueType) -> Unit {
-  self.st.ann = { ..self.st.ann, value: self.st.ann.value.add(uid, t), }
+  self.st.ann = { ..self.st.ann, value: self.st.ann.value.insert(uid, t), }
 }
 
 ///|
 fn Typer::annotate_block(self : Typer, uid : Int32, t : BlockType) -> Unit {
-  self.st.ann = { ..self.st.ann, block: self.st.ann.block.add(uid, t), }
+  self.st.ann = { ..self.st.ann, block: self.st.ann.block.insert(uid, t), }
 }
 
 ///|
 fn Typer::annotate_effects(self : Typer, uid : Int32, e : Effects) -> Unit {
-  self.st.ann = { ..self.st.ann, effect: self.st.ann.effect.add(uid, e), }
+  self.st.ann = { ..self.st.ann, effect: self.st.ann.effect.insert(uid, e), }
 }
 
 ///|
 fn Typer::annotate_capture(self : Typer, uid : Int32, c : Captures) -> Unit {
-  self.st.ann = { ..self.st.ann, capt: self.st.ann.capt.add(uid, c), }
+  self.st.ann = { ..self.st.ann, capt: self.st.ann.capt.insert(uid, c), }
 }
 
 // ---------------------------------------------------------------------------
@@ -877,7 +877,7 @@ fn Typer::bind_capabilities(
   }
   self.st.ann = {
     ..self.st.ann,
-    bound_caps: self.st.ann.bound_caps.add(uid, caps),
+    bound_caps: self.st.ann.bound_caps.insert(uid, caps),
   }
 }
 
@@ -904,7 +904,7 @@ fn[T] Typer::binding_all_capabilities(
   self.st.cap_scope = frame_parent
   self.st.ann = {
     ..self.st.ann,
-    bound_caps: self.st.ann.bound_caps.add(uid, []),
+    bound_caps: self.st.ann.bound_caps.insert(uid, []),
   }
   (result, caps)
 }
@@ -2133,7 +2133,7 @@ fn Typer::check_expr_kind(
       let capability = self.capability_for(effect, e.span)
       self.st.ann = {
         ..self.st.ann,
-        cap_receiver: self.st.ann.cap_receiver.add(e.uid, capability),
+        cap_receiver: self.st.ann.cap_receiver.insert(e.uid, capability),
       }
       self.using_capture(
         @symbols.Captures::CaptureSetOf([capture_of_capability(capability)]),
