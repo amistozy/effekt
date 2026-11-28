@@ -18,13 +18,13 @@ using @symbols {
   type Effects,
   type Captures,
   dedup_syms,
-  interface_type_equal,
+  same_type,
   canonical_order,
   t_unit,
   t_bool,
   t_int,
   t_string,
-  value_type_equal,
+  same_value_type,
   t_top,
   t_bottom,
   constructor_tparams,
@@ -142,7 +142,7 @@ fn eff_union_of(effs : ArrayView[Effects]) -> Effects {
   let out : Array[BlockType] = []
   for e in effs {
     for x in e.effects {
-      if !out.any(y => interface_type_equal(x, y)) {
+      if !out.any(y => same_type(x, y)) {
         out.push(x)
       }
     }
@@ -153,10 +153,10 @@ fn eff_union_of(effs : ArrayView[Effects]) -> Effects {
 ///|
 /// Set difference on effects.
 fn eff_diff(a : Effects, b : Effects) -> Effects {
-  a.filter_not(x => b.exists(y => interface_type_equal(x, y)))
+  a.filter_not(x => b.exists(y => same_type(x, y)))
 }
 
 ///|
 fn eff_contains(a : Effects, x : BlockType) -> Bool {
-  a.exists(y => interface_type_equal(x, y))
+  a.exists(y => same_type(x, y))
 }

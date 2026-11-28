@@ -48,8 +48,6 @@ pub fn field_return_type(Sym) -> ValueType
 
 pub fn int_type_sym() -> Sym
 
-pub fn interface_type_equal(BlockType, BlockType) -> Bool
-
 pub fn io_capture() -> Sym
 
 pub fn is_block_target(Sym) -> Bool
@@ -71,6 +69,10 @@ pub fn region_type_sym() -> Sym
 pub fn require_value_or_block(String, Sym, Array[Sym]) -> Unit raise @util.EffektError
 
 pub fn root_bindings() -> Bindings
+
+pub fn same_type(BlockType, BlockType) -> Bool
+
+pub fn same_value_type(ValueType, ValueType) -> Bool
 
 pub fn state_effect_sym() -> Sym
 
@@ -111,8 +113,6 @@ pub fn unique_term(Map[String, Array[Sym]], String) -> Sym? raise @util.EffektEr
 pub fn unit_type_sym() -> Sym
 
 pub fn value_or_block_clash(String, Sym, Array[Sym]) -> String?
-
-pub fn value_type_equal(ValueType, ValueType) -> Bool
 
 pub fn visible_terms(Scope, Bindings, ArrayView[String]) -> Array[Array[(String, Array[Sym])]]
 

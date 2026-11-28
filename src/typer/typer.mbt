@@ -1437,13 +1437,13 @@ pub fn Typer::check_main(
         "Main cannot have effects, but includes effects: \{effects}",
       )
     }
-    if value_type_equal(result, t_int()) {
+    if same_value_type(result, t_int()) {
       self.abort(
         main.decl(),
         "Main must return Unit, please use `exit(n)` to return an error code.",
       )
     }
-    if !value_type_equal(result, t_unit()) {
+    if !same_value_type(result, t_unit()) {
       self.match_expected(result, t_unit(), Some(main.decl()))
     }
   }
@@ -1747,7 +1747,7 @@ fn Typer::synth_def(self : Typer, d : Def) -> TyRes[Unit] raise EffektError {
       let st_capt = match reg_sym {
         @symbols.Sym::RegBinder(r) => self.lookup_capture(r.region)
         _ =>
-          if interface_type_equal(
+          if same_type(
               self.st.u.prune_block(self.lookup_block(reg_sym)),
               @symbols.t_region(),
             ) {
@@ -2581,7 +2581,7 @@ fn root_of(ctx : ErrCtx) -> ErrCtx {
 ///|
 /// The type inside a `box`, which is what `is_claimed` compares (upstream
 /// `ErrorContext.isClaimed`'s `unboxed`).
-fn same_type(a : ValueType, b : ValueType) -> Bool {
+fn same_unboxed(a : ValueType, b : ValueType) -> Bool {
   match (a, b) {
     (
       @symbols.ValueType::BoxedType(inner_a, _),
@@ -2598,14 +2598,14 @@ fn same_type(a : ValueType, b : ValueType) -> Bool {
 /// exactly these two types? Then the note repeating them is dropped.
 fn is_claimed(left : ValueType, right : ValueType, ctx : ErrCtx) -> Bool {
   match root_of(ctx) {
-    Expected(got, exp) => same_type(left, got) && same_type(right, exp)
+    Expected(got, exp) => same_unboxed(left, got) && same_unboxed(right, exp)
     Declaration(declared, defined) =>
-      same_type(left, defined) && same_type(right, declared)
+      same_unboxed(left, defined) && same_unboxed(right, declared)
     PatternMatch(scrutinee, matched) =>
-      same_type(left, scrutinee) && same_type(right, matched)
+      same_unboxed(left, scrutinee) && same_unboxed(right, matched)
     MergeTypes(root_left, root_right, _) =>
-      (same_type(left, root_left) && same_type(right, root_right)) ||
-      (same_type(left, root_right) && same_type(right, root_left))
+      (same_unboxed(left, root_left) && same_unboxed(right, root_right)) ||
+      (same_unboxed(left, root_right) && same_unboxed(right, root_left))
     _ => false
   }
 }
@@ -2758,7 +2758,7 @@ fn Typer::handler_clause_failure(
 ) -> ValueType? {
   match root_of(ctx) {
     Expected(got, exp) =>
-      if value_type_equal(
+      if same_value_type(
           self.st.u.prune_value(exp),
           self.st.u.prune_value(handler.tpe),
         ) {
@@ -2829,7 +2829,7 @@ fn handler_result_notes(
   }
   match resumes_with(handler.resume) {
     Some((argument, syntax)) =>
-      if value_type_equal(got, argument) {
+      if same_value_type(got, argument) {
         notes.push(
           @util.Help(
             "Did you mean to resume with it, `\{syntax}`? Here, `resume` has type \{handler.resume}.",

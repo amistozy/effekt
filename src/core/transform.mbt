@@ -2415,21 +2415,21 @@ fn Transformer::equals_for(
       is Some(@symbols.BlockType::FunctionType(tparams, _, vps, bps, ret, _)) &&
       bps.is_empty() &&
       vps.length() == 2 &&
-      @symbols.value_type_equal(ret, @symbols.t_bool()) else {
+      @symbols.same_value_type(ret, @symbols.t_bool()) else {
       continue
     }
     // specialized version: (T, T) => Bool
-    if @symbols.value_type_equal(vps[0], tpe) &&
-      @symbols.value_type_equal(vps[1], tpe) {
+    if @symbols.same_value_type(vps[0], tpe) &&
+      @symbols.same_value_type(vps[1], tpe) {
       return Some(PMEquals(sym, []))
     }
     // generic version: [A](A, A) => Bool
     if tparams.length() == 1 &&
-      @symbols.value_type_equal(
+      @symbols.same_value_type(
         vps[0],
         @symbols.ValueType::ValueTypeRef(tparams[0]),
       ) &&
-      @symbols.value_type_equal(
+      @symbols.same_value_type(
         vps[1],
         @symbols.ValueType::ValueTypeRef(tparams[0]),
       ) &&

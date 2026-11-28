@@ -928,14 +928,12 @@ fn Typer::warn_about_handlers(
   })
   for i in 0..<effects.length() {
     // the same effect can be provided by several handlers; warn only once
-    guard !effects[:i].any(e => interface_type_equal(effects[i], e)) else {
-      continue
-    }
+    guard !effects[:i].any(e => same_type(effects[i], e)) else { continue }
     let mut count = 0
     let mut all_explicit = true
     let mut all_implicit = true
     for j in 0..<effects.length() {
-      if interface_type_equal(effects[i], effects[j]) {
+      if same_type(effects[i], effects[j]) {
         count += 1
         if explicit.contains(capabilities[j]) {
           all_implicit = false

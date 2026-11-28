@@ -40,11 +40,11 @@ Push-Location $root
 $jobs = 6
 # The corpus was re-synced to upstream `04c0b368a` (from `3249937a0`), which is a
 # new set of tests, so the baselines were re-based: 446 positive tests became
-# 474 (of which 454 pass), 243 negative tests became 261 (of which 251 match).
+# 474 (of which 460 pass), 243 negative tests became 261 (of which 251 match).
 # The tests that the newer upstream expects to work but this port cannot type
 # check yet are listed in `testdata/upstream/README.md` ("Tests upstream passes
 # that this port does not"), together with the upstream feature each one needs.
-$positiveBaseline = 454
+$positiveBaseline = 460
 # Every negative test matches: severity and line as `EffektTests.scala` does for
 # the tests that only carry `// ERROR` comments, and the wording of all of them
 # (`-ShowWording` reports any that differ). `-Strict` additionally compares the

@@ -116,52 +116,182 @@ pub fn Effects::distinct(self : Effects) -> Effects {
 pub fn dedup_blocks(xs : ArrayView[BlockType]) -> Array[BlockType] {
   let out : Array[BlockType] = []
   for x in xs {
-    if !out.any(y => interface_type_equal(x, y)) {
+    if !out.any(y => same_type(x, y)) {
       out.push(x)
     }
   }
   out
 }
 
+// ---------------------------------------------------------------------------
+// Equality up to binder renaming
+//
+// Every *written* function type binds its own type and capture parameters, so
+// `==` — which compares symbols by identity — says that two occurrences of the
+// same type are different. `State[() => Unit / {Exc} at {}]` written in a
+// signature and `State[() => Unit / {Exc} at {}]` written at a call site are the
+// same effect (upstream issue #727), but the two `Exc` captures are distinct
+// symbols.
+//
+// This is the relation effect sets are compared with. It is what upstream's
+// `sameType` is: structural equality that renames the binders of one side to the
+// other's as it descends, instead of building a substitution (see
+// `unify_function_types`, which renames the same way).
+// ---------------------------------------------------------------------------
+
 ///|
-/// The effect-set membership relation. It is *coarser* than `Eq`:
-/// capture sets are ignored, and function types compare as false even to
-/// themselves (they never occur in effect sets, and unfolding them here can
-/// loop). Keep it separate from `Eq` — an equivalence relation has to be
-/// reflexive, this one is not.
-pub fn interface_type_equal(a : BlockType, b : BlockType) -> Bool {
+/// The bindings of the enclosing function types that are in scope while two
+/// types are compared: the left side's type parameters, and its capture
+/// parameters, each mapped to the right side's. A variable that is bound by
+/// neither side is compared by identity.
+priv struct Renaming {
+  types : Array[(Int32, Int32)]
+  captures : Array[(Int32, Int32)]
+}
+
+///|
+fn Renaming::none() -> Renaming {
+  { types: [], captures: [], }
+}
+
+///|
+/// Extends `self` with the parameters the two function types bind; the right
+/// side's are the image of the left side's.
+fn Renaming::bind(
+  self : Renaming,
+  left_tparams : ArrayView[Sym],
+  right_tparams : ArrayView[Sym],
+  left_cparams : ArrayView[Captures],
+  right_cparams : ArrayView[Captures],
+) -> Renaming {
+  let types = self.types.copy()
+  for i in 0..<left_tparams.length() {
+    types.push((left_tparams[i].uid(), right_tparams[i].uid()))
+  }
+  let captures = self.captures.copy()
+  for i in 0..<left_cparams.length() {
+    // A capture slot is either a written capture parameter or a unification
+    // variable; both are binders of this function type. Slots of different
+    // shapes are not related, and bind nothing.
+    match (left_cparams[i], right_cparams[i]) {
+      (CaptureSetOf([l]), CaptureSetOf([r])) =>
+        captures.push((l.uid(), r.uid()))
+      (CaptVar(l), CaptVar(r)) => captures.push((l.uid(), r.uid()))
+      _ => ()
+    }
+  }
+  { types, captures, }
+}
+
+///|
+fn rename(env : ArrayView[(Int32, Int32)], s : Sym) -> Int32 {
+  for pair in env {
+    if pair.0 == s.uid() {
+      return pair.1
+    }
+  }
+  s.uid()
+}
+
+///|
+/// Equality up to binder renaming, on block types (effects and functions).
+///
+/// Effects compare by their type constructor and their arguments, functions
+/// additionally by their parameters, result and effect set, the latter as a set
+/// (like `unify_effects` does).
+pub fn same_type(a : BlockType, b : BlockType) -> Bool {
+  same_block_type_in(Renaming::none(), a, b)
+}
+
+///|
+/// Equality up to binder renaming, on value types. The `Renaming` versions of
+/// these two are the recursive cases; the exported ones start with no binders
+/// in scope.
+pub fn same_value_type(a : ValueType, b : ValueType) -> Bool {
+  same_value_type_in(Renaming::none(), a, b)
+}
+
+///|
+fn same_block_type_in(env : Renaming, a : BlockType, b : BlockType) -> Bool {
   match (a, b) {
     (InterfaceType(c1, args1), InterfaceType(c2, args2)) =>
-      c1.uid() == c2.uid() && value_types_equal(args1, args2)
-    (FunctionType(_, _, _, _, _, _), _) => false
-    (_, FunctionType(_, _, _, _, _, _)) => false
+      c1.uid() == c2.uid() && same_value_types_in(env, args1, args2)
+    (
+      FunctionType(tps1, cps1, vps1, bps1, ret1, effs1),
+      FunctionType(tps2, cps2, vps2, bps2, ret2, effs2),
+    ) => {
+      guard tps1.length() == tps2.length() && cps1.length() == cps2.length() else {
+        return false
+      }
+      let env = env.bind(tps1, tps2, cps1, cps2)
+      same_value_types_in(env, vps1, vps2) &&
+      same_block_types_in(env, bps1, bps2) &&
+      same_value_type_in(env, ret1, ret2) &&
+      same_effect_sets_in(env, effs1, effs2)
+    }
+    _ => false
   }
 }
 
 ///|
-fn value_types_equal(
-  a : ArrayView[ValueType],
-  b : ArrayView[ValueType],
+fn same_value_type_in(env : Renaming, a : ValueType, b : ValueType) -> Bool {
+  match (a, b) {
+    (ValueTypeApp(c1, args1), ValueTypeApp(c2, args2)) =>
+      c1.uid() == c2.uid() && same_value_types_in(env, args1, args2)
+    (BoxedType(t1, c1), BoxedType(t2, c2)) =>
+      same_block_type_in(env, t1, t2) && same_captures_in(env, c1, c2)
+    (ValueTypeRef(s1), ValueTypeRef(s2)) => rename(env.types, s1) == s2.uid()
+    _ => false
+  }
+}
+
+///|
+fn same_value_types_in(
+  env : Renaming,
+  xs : ArrayView[ValueType],
+  ys : ArrayView[ValueType],
 ) -> Bool {
-  guard a.length() == b.length() else { return false }
-  for i in 0..<a.length() {
-    guard value_type_equal(a[i], b[i]) else { return false }
+  guard xs.length() == ys.length() else { return false }
+  for i in 0..<xs.length() {
+    guard same_value_type_in(env, xs[i], ys[i]) else { return false }
   }
   true
 }
 
 ///|
-/// Equality up to capture sets, used by `interface_type_equal` for the
-/// arguments of an effect. This is *not* the structural `Eq` (see below):
-/// it ignores captures and treats boxed function types as never equal.
-pub fn value_type_equal(a : ValueType, b : ValueType) -> Bool {
+fn same_block_types_in(
+  env : Renaming,
+  xs : ArrayView[BlockType],
+  ys : ArrayView[BlockType],
+) -> Bool {
+  guard xs.length() == ys.length() else { return false }
+  for i in 0..<xs.length() {
+    guard same_block_type_in(env, xs[i], ys[i]) else { return false }
+  }
+  true
+}
+
+///|
+/// Capture sets are unordered; their captures are compared through the
+/// renaming, so a capture parameter bound by a function type on one side equals
+/// the corresponding one on the other.
+fn same_captures_in(env : Renaming, a : Captures, b : Captures) -> Bool {
   match (a, b) {
-    (ValueTypeRef(s1), ValueTypeRef(s2)) => s1.uid() == s2.uid()
-    (ValueTypeApp(c1, args1), ValueTypeApp(c2, args2)) =>
-      c1.uid() == c2.uid() && value_types_equal(args1, args2)
-    (BoxedType(t1, _), BoxedType(t2, _)) => interface_type_equal(t1, t2)
+    (CaptureSetOf(xs), CaptureSetOf(ys)) =>
+      xs.length() == ys.length() &&
+      xs.all(x => ys.any(y => rename(env.captures, x) == y.uid())) &&
+      ys.all(y => xs.any(x => rename(env.captures, x) == y.uid()))
+    (CaptVar(x), CaptVar(y)) => rename(env.captures, x) == y.uid()
     _ => false
   }
+}
+
+///|
+fn same_effect_sets_in(env : Renaming, a : Effects, b : Effects) -> Bool {
+  let xs = a.to_list()
+  let ys = b.to_list()
+  xs.length() == ys.length() &&
+  xs.all(x => ys.any(y => same_block_type_in(env, x, y)))
 }
 
 ///|
@@ -185,8 +315,60 @@ fn canonical_compare(a : BlockType, b : BlockType) -> Int32 {
       }
     (InterfaceType(_, _), _) => -1
     (_, InterfaceType(_, _)) => 1
-    _ => 0
+    // Function types only occur as the arguments of an effect, where they have
+    // to be ordered by their structure: comparing the binders by identity would
+    // make two occurrences of the same type #727-style unequal. The effect set
+    // is compared in canonical order, so that `{ A, B }` and `{ B, A }` are the
+    // same type here as they are for `same_type` — capability passing depends on
+    // this order, and it must not depend on how the effects were written.
+    (
+      FunctionType(tps1, cps1, vps1, bps1, ret1, effs1),
+      FunctionType(tps2, cps2, vps2, bps2, ret2, effs2),
+    ) => {
+      let c = tps1.length() - tps2.length()
+      if c != 0 {
+        c
+      } else {
+        let c = cps1.length() - cps2.length()
+        if c != 0 {
+          c
+        } else {
+          let c = canonical_compare_value_lists(vps1, vps2)
+          if c != 0 {
+            c
+          } else {
+            let c = canonical_compare_lists(bps1, bps2)
+            if c != 0 {
+              c
+            } else {
+              let c = canonical_compare_value(ret1, ret2)
+              if c != 0 {
+                c
+              } else {
+                canonical_compare_lists(
+                  canonical_order(effs1.to_list()),
+                  canonical_order(effs2.to_list()),
+                )
+              }
+            }
+          }
+        }
+      }
+    }
   }
+}
+
+///|
+fn canonical_compare_lists(
+  a : ArrayView[BlockType],
+  b : ArrayView[BlockType],
+) -> Int32 {
+  let n = a.length().min(b.length())
+  for i in 0..<n {
+    let c = canonical_compare(a[i], b[i])
+    guard c == 0 else { return c }
+  }
+  a.length() - b.length()
 }
 
 ///|
@@ -232,12 +414,12 @@ fn canonical_compare_value(a : ValueType, b : ValueType) -> Int32 {
 
 ///|
 /// Effect sets are unordered and keep duplicates, so equality is set equality
-/// of their interfaces.
+/// of their interfaces — up to binder renaming, like every other comparison of
+/// effects (see `same_type`).
 pub impl Eq for Effects with fn equal(self, other) {
   let xs = self.distinct().effects
   let ys = other.distinct().effects
-  xs.length() == ys.length() &&
-  xs.all(x => ys.any(y => interface_type_equal(x, y)))
+  xs.length() == ys.length() && xs.all(x => ys.any(y => same_type(x, y)))
 }
 
 ///|

@@ -57,22 +57,24 @@ re-sync, which re-bases it.
 
 ## Tests upstream passes that this port does not
 
-At the synced revision the corpus is 454 of 469 positive tests, 91 of 91
+At the synced revision the corpus is 460 of 469 positive tests, 91 of 91
 benchmarks, 10 of 10 case studies, 7 of 7 without optimizations and 251 of 261
 negative tests. The ones that do not pass belong to two language features the
 port has not ported yet:
 
 - **Effects over block types** (upstream `#1616`, `#1618`, `#1614`). An effect
   whose type argument is a block type, and the captures of that block, are not
-  modelled: `pos/capabilities/binders`, `pos/capabilities/merge_unknown`,
+  modelled: `pos/capabilities/merge_unknown`,
   `pos/capabilities/layered_types` (it compiles, and prints nothing),
-  `pos/issue727a`–`pos/issue727e`, `pos/issue1211a`–`pos/issue1211c`,
-  `pos/issue1129_order_a`, `pos/issue1622`, `stdlib/bytestream` (its `assert`
-  overloads take a `?sourcePosition` of the new `Formatted` effect) and
+  `pos/issue1211a`–`pos/issue1211c`, `pos/issue1129_order_a`,
+  `pos/issue1622`, `stdlib/bytestream` (its `assert` overloads take a
+  `?sourcePosition` of the new `Formatted` effect) and
   `neg/namer/capture_ambiguous_block_parameters`,
   `neg/namer/capture_ambiguous_effects`. These were written against a typer that
-  compares effects up to binder renaming and keeps existential type parameters
-  in the backtracked state.
+  compares effects up to binder renaming (#1614, ported), keeps existential type
+  parameters in the backtracked state (#1618, not ported) and keeps a block
+  type's captures with the block type instead of in a separate list (#1616, not
+  ported).
 - **The diagnostics of a capability search** (upstream `#1615`, `#1620`).
   Upstream finds a capability by trying the ones in scope, innermost first, and
   committing the unification of the one that fits; the port now does the same,

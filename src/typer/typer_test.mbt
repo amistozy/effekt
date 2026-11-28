@@ -515,7 +515,7 @@ test "declared effects flow through calls" {
   match ctx.effects_of(g_def.uid) {
     Some(effs) => {
       assert_eq(effs.distinct().size(), 1)
-      assert_true(@symbols.interface_type_equal(effs.to_list()[0], exc))
+      assert_true(@symbols.same_type(effs.to_list()[0], exc))
     }
     None => fail("no effects inferred for g")
   }
@@ -687,7 +687,7 @@ test "effect operation call gets a capability" {
   match ctx.capability_receiver_of(do_node.uid) {
     Some(cap) =>
       match @typer.capability_type(cap) {
-        Some(t) => assert_true(@symbols.interface_type_equal(t, exc))
+        Some(t) => assert_true(@symbols.same_type(t, exc))
         None => fail("capability has no type")
       }
     None => fail("no capability receiver")
@@ -1509,7 +1509,7 @@ test "Nothing coerces to the expected type" {
   match ctx.effects_of(f_def.uid) {
     Some(effs) => {
       assert_eq(effs.distinct().size(), 1)
-      assert_true(@symbols.interface_type_equal(effs.to_list()[0], e))
+      assert_true(@symbols.same_type(effs.to_list()[0], e))
     }
     None => fail("no effects inferred for f")
   }

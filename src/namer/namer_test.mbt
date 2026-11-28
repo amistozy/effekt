@@ -251,7 +251,7 @@ fn resolved_type_is(
   expected : @symbols.ValueType,
 ) -> Bool {
   match context.value_type_of(uid) {
-    Some(actual) => @symbols.value_type_equal(actual, expected)
+    Some(actual) => @symbols.same_value_type(actual, expected)
     None => false
   }
 }
@@ -465,7 +465,7 @@ test "resolves type and data declarations and type references" {
                       assert_true(
                         match param.tpe {
                           Some(t) =>
-                            @symbols.value_type_equal(t, @symbols.t_int())
+                            @symbols.same_value_type(t, @symbols.t_int())
                           None => false
                         },
                       )
