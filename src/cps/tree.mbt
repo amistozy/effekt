@@ -412,9 +412,9 @@ pub fn ModuleDecl::size(self : ModuleDecl) -> Int32 {
   let mut acc = 0
   for d in self.definitions {
     match d {
-      ToplevelDef(_, block) => acc = acc + block.size()
-      ToplevelVal(_, _, _, binding) => acc = acc + binding.size()
-      ToplevelLet(_, binding) => acc = acc + binding.size()
+      ToplevelDef(_, block) => acc += block.size()
+      ToplevelVal(_, _, _, binding) => acc += binding.size()
+      ToplevelLet(_, binding) => acc += binding.size()
     }
   }
   acc

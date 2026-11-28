@@ -3161,10 +3161,7 @@ fn Parser::id_def(self : Parser) -> IdDef raise EffektError {
 
 ///|
 fn Parser::is_ident(self : Parser) -> Bool raise EffektError {
-  match self.peek_kind() {
-    TIdent(_) => true
-    _ => false
-  }
+  self.peek_kind() is TIdent(_)
 }
 
 ///|
