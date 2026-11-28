@@ -1011,7 +1011,16 @@ fn Typer::without(
     @symbols.Captures::CaptureSetOf(cs) =>
       @symbols.Captures::CaptureSetOf(cs.filter(c => !others.contains(c)))
     @symbols.Captures::CaptVar(x) => {
+      // Upstream `Unification.without` links the two variables *both* ways
+      // (`Constraints.connect(y, x, others)`): what `x` carries, minus the
+      // excluded captures, flows into the result, and the result flows back
+      // into `x`. A link here is one-directional (`lo - filter <: hi`), so both
+      // directions have to be added explicitly — with only the reverse one
+      // (`y - others <: x`) the result stays empty and every capture of an
+      // unsolved `x` is lost, which is how an effect that a definition performs
+      // without declaring it used to escape unnoticed.
       let y = self.fresh_capt_var("without")
+      ignore(self.st.u.link_and_propagate(x.uid(), y.uid(), others.to_owned()))
       ignore(self.st.u.link_and_propagate(y.uid(), x.uid(), others.to_owned()))
       @symbols.Captures::CaptVar(y)
     }

@@ -40,7 +40,7 @@ Push-Location $root
 $jobs = 6
 # The corpus was re-synced to upstream `04c0b368a` (from `3249937a0`), which is a
 # new set of tests, so the baselines were re-based: 446 positive tests became
-# 474 (of which 454 pass), 243 negative tests became 261 (of which 249 match).
+# 474 (of which 454 pass), 243 negative tests became 261 (of which 251 match).
 # The tests that the newer upstream expects to work but this port cannot type
 # check yet are listed in `testdata/upstream/README.md` ("Tests upstream passes
 # that this port does not"), together with the upstream feature each one needs.
@@ -50,8 +50,8 @@ $positiveBaseline = 454
 # (`-ShowWording` reports any that differ). `-Strict` additionally compares the
 # whole rendered diagnostic of the tests that carry a `.check` file; the
 # baseline counts the ones whose full text is identical to upstream's.
-$negativeBaseline = 249
-$negativeStrictBaseline = 233
+$negativeBaseline = 251
+$negativeStrictBaseline = 236
 # `examples/benchmarks` is the third positive suite upstream runs on the JS
 # backend. Every benchmark runs in *test mode* (no command-line argument, see
 # `benchmarks/runner.effekt`): it computes a small result and prints it, which

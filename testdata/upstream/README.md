@@ -39,15 +39,16 @@ The expected diagnostics of a negative test come either from its `.check` file
 the `// ERROR <text>` / `// WARN <text>` comments in the source — exactly the
 two sources upstream's `EffektTests.scala` uses. The port matches severity, line
 and wording, and `scripts/upstream.ps1 -Strict` compares the whole rendered
-diagnostics of every negative test with its `.check` file: 233 of the 241
+diagnostics of every negative test with its `.check` file: 236 of the 244
 compared are identical. The eight that differ only in rendering:
 
 | Test | Difference |
 |---|---|
-| `neg/lexical_capability_selection_ambiguous`, `neg/toplevel_effects`, `neg/capabilities/other_types_declared`, `neg/unhandled_under_handler` | the candidates of a capability error are drawn as `name::Interface of type …` instead of upstream's `} with Greet[Int] {` excerpt |
+| `neg/lexical_capability_selection_ambiguous` | a candidate of a capability error is drawn as `name::Greet of type Greet[Int]` instead of upstream's `} with Greet[Int] {` excerpt |
+| `neg/toplevel_effects`, `neg/capabilities/other_types_declared`, `neg/unhandled_under_handler` | one block of the diagnostic is missing (a note about where the effect is handled, and a blank line) |
 | `neg/defaults/ambiguous` | a candidate in another module shows the absolute path it was loaded from, not the path it was included by |
 | `neg/defaults/namespace` | the error is reported at the name (`1:11`) instead of the definition (`1:1`) |
-| `neg/typer/handler_clause_result` | a `help` where upstream has a `note` |
+| `neg/typer/handler_clause_result` | a `note` where upstream has a `help` about `resume` |
 | `neg/overloading/implicit_value_shadows_function` | "Cannot typecheck call to fmt. Does a function/method with that name exist?" where upstream explains that `fmt` is a value of type `Int` |
 
 Run them with `powershell -File scripts/upstream.ps1` (add `-Filter <substring>`
@@ -57,9 +58,9 @@ re-sync, which re-bases it.
 ## Tests upstream passes that this port does not
 
 At the synced revision the corpus is 454 of 469 positive tests, 91 of 91
-benchmarks, 10 of 10 case studies, 7 of 7 without optimizations and 249 of 261
+benchmarks, 10 of 10 case studies, 7 of 7 without optimizations and 251 of 261
 negative tests. The ones that do not pass belong to two language features the
-port has not ported yet, plus one soundness gap the new library exposes:
+port has not ported yet:
 
 - **Effects over block types** (upstream `#1616`, `#1618`, `#1614`). An effect
   whose type argument is a block type, and the captures of that block, are not
@@ -82,14 +83,6 @@ port has not ported yet, plus one soundness gap the new library exposes:
   `try`: the port's capability frame keeps one capability per interface type, so
   it resolves instead of reporting the ambiguity — and the wording of
   `neg/lexical_capability_selection_all_bad`.
-- **One soundness gap**: `neg/subtract_capture` and
-  `neg/subtract_capture_region` expect `Not allowed {io}` for an `{io}` effect
-  that escapes a pure `box`. The `io` of `println` reaches the call site only
-  through the inferred effects of the *definition* that performs it, and a
-  definition with block parameters (`default::println[A] { ?show: … }`, which
-  the synced library uses for every non-`String` `println`) loses them. The
-  same holds for a hand-written `def f[A](x: A) { ?show: A => String }: Unit =
-  println(show(x))`, so this is not about `default::`.
 - **Diagnostics that nest**: `neg/namer/out_of_scope_region`,
   `neg/typer/infer-effectful-while`, `neg/overloading/implicit_cutoff_too_deep`.
 
