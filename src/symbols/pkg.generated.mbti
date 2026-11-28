@@ -466,12 +466,7 @@ pub fn Sym::wildcard() -> Self
 pub impl Eq for Sym
 pub impl Show for Sym
 
-pub struct SymBase {
-  uid : Int32
-  name : Name
-  decl : @util.Span
-  def_id : @util.Span
-}
+type SymBase
 pub fn SymBase::for_node(Int32, Name, @util.Span, @util.Span) -> Self
 pub fn SymBase::make(Name, @util.Span, @util.Span) -> Self
 pub fn SymBase::name(Self) -> Name

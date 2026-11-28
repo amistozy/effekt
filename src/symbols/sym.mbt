@@ -13,7 +13,7 @@
 /// takes a fresh one from the counter, and [[SymBase::for_node]] reuses the `uid`
 /// of the tree node the symbol stands for. A record literal elsewhere — the namer
 /// spelled one out, and so did three tests — can hand out any number at all.
-pub struct SymBase {
+struct SymBase {
   uid : Int32
   name : Name
   /// The span of the declaration, used for diagnostics (`Context.at(sym.decl)`

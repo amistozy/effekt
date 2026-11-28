@@ -47,7 +47,7 @@ test "bench Sym::base x8" (it : @bench.T) {
   it.bench(() => {
     let mut acc = 0
     for s in syms {
-      acc += s.base().uid
+      acc += s.uid()
     }
     it.keep(acc)
   })
