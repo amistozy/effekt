@@ -41,12 +41,11 @@ fn show_test_core_type(t : @symbols.ValueType) -> @core.ValueType {
 
 ///|
 fn show_test_base(name : String) -> @symbols.SymBase {
-  {
-    uid: @util.fresh_uid(),
-    name: @symbols.Name::local(name),
-    decl: @util.Span::missing(),
-    def_id: @util.Span::missing(),
-  }
+  @symbols.SymBase::make(
+    @symbols.Name::local(name),
+    @util.Span::missing(),
+    @util.Span::missing(),
+  )
 }
 
 ///|

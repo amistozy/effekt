@@ -6,8 +6,14 @@
 // identity is by `uid`, exactly like the upstream `Symbol.id`.
 
 ///|
-/// The base of every symbol: a unique id and a name.
-pub(all) struct SymBase {
+/// The base of every symbol: an id and a name.
+///
+/// The fields are abstract because `uid` is the identity the whole type checker
+/// keys its tables by, and only two constructors may choose it: [[SymBase::make]]
+/// takes a fresh one from the counter, and [[SymBase::for_node]] reuses the `uid`
+/// of the tree node the symbol stands for. A record literal elsewhere — the namer
+/// spelled one out, and so did three tests — can hand out any number at all.
+pub struct SymBase {
   uid : Int32
   name : Name
   /// The span of the declaration, used for diagnostics (`Context.at(sym.decl)`
@@ -21,8 +27,38 @@ pub(all) struct SymBase {
 }
 
 ///|
+/// A base with a fresh `uid`. `def_id` is the span of the defining identifier
+/// when it is known separately from the declaration, `Span::missing()` otherwise.
+pub fn SymBase::make(name : Name, decl : Span, def_id : Span) -> SymBase {
+  { uid: fresh_uid(), name, decl, def_id, }
+}
+
+///|
+/// A base that takes the `uid` of the tree node it stands for.
+///
+/// A transformation that synthesizes a symbol for a node it was handed gives it
+/// that node's identity, so that the annotations recorded by uid are the ones the
+/// node already carries. Nodes and symbols draw from the same `fresh_uid`
+/// counter, so a reused uid is still unique.
+pub fn SymBase::for_node(
+  uid : Int32,
+  name : Name,
+  decl : Span,
+  def_id : Span,
+) -> SymBase {
+  { uid, name, decl, def_id, }
+}
+
+///|
+/// The name the symbol was created with; a symbol's own `name()` reads the same
+/// field, for payloads that are inspected before they are wrapped in a `Sym`.
+pub fn SymBase::name(self : SymBase) -> Name {
+  self.name
+}
+
+///|
 fn base(name : Name, decl : Span) -> SymBase {
-  { uid: fresh_uid(), name, decl, def_id: Span::missing(), }
+  SymBase::make(name, decl, Span::missing())
 }
 
 ///|

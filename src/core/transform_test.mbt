@@ -99,12 +99,11 @@ fn block_param_sym(
 ///|
 fn user_function_sym(name : String) -> @symbols.Sym {
   @symbols.Sym::UserFunction({
-    base: {
-      uid: @util.fresh_uid(),
-      name: @symbols.Name::local(name),
-      decl: missing(),
-      def_id: missing(),
-    },
+    base: @symbols.SymBase::make(
+      @symbols.Name::local(name),
+      missing(),
+      missing(),
+    ),
     tparams: [],
     vparams: [],
     bparams: [],
@@ -121,12 +120,11 @@ fn extern_function_sym(
   capture : Array[@symbols.Sym],
 ) -> @symbols.Sym {
   @symbols.Sym::ExternFunction({
-    base: {
-      uid: @util.fresh_uid(),
-      name: @symbols.Name::local(name),
-      decl: missing(),
-      def_id: missing(),
-    },
+    base: @symbols.SymBase::make(
+      @symbols.Name::local(name),
+      missing(),
+      missing(),
+    ),
     tparams: [],
     vparams: [],
     bparams: [],
@@ -387,33 +385,30 @@ test "match on a two-constructor data type produces tags 0 and 1" {
   let ctx = tctx()
   // type Bool2 { TT(); FF() }
   let data_sym = @symbols.Sym::DataType({
-    base: {
-      uid: @util.fresh_uid(),
-      name: @symbols.Name::local("Bool2"),
-      decl: missing(),
-      def_id: missing(),
-    },
+    base: @symbols.SymBase::make(
+      @symbols.Name::local("Bool2"),
+      missing(),
+      missing(),
+    ),
     tparams: [],
     constructors: [],
   })
   let tt_sym = @symbols.Sym::Constructor({
-    base: {
-      uid: @util.fresh_uid(),
-      name: @symbols.Name::local("TT"),
-      decl: missing(),
-      def_id: missing(),
-    },
+    base: @symbols.SymBase::make(
+      @symbols.Name::local("TT"),
+      missing(),
+      missing(),
+    ),
     tparams: [],
     fields: [],
     tpe: data_sym,
   })
   let ff_sym = @symbols.Sym::Constructor({
-    base: {
-      uid: @util.fresh_uid(),
-      name: @symbols.Name::local("FF"),
-      decl: missing(),
-      def_id: missing(),
-    },
+    base: @symbols.SymBase::make(
+      @symbols.Name::local("FF"),
+      missing(),
+      missing(),
+    ),
     tparams: [],
     fields: [],
     tpe: data_sym,
@@ -516,22 +511,20 @@ test "try/handle becomes Reset/Shift" {
   let ctx = tctx()
   // interface Op { def op(): Int }
   let op_iface = @symbols.Sym::Interface({
-    base: {
-      uid: @util.fresh_uid(),
-      name: @symbols.Name::local("Op"),
-      decl: missing(),
-      def_id: missing(),
-    },
+    base: @symbols.SymBase::make(
+      @symbols.Name::local("Op"),
+      missing(),
+      missing(),
+    ),
     tparams: [],
     operations: [],
   })
   let op_sym = @symbols.Sym::Operation({
-    base: {
-      uid: @util.fresh_uid(),
-      name: @symbols.Name::local("op"),
-      decl: missing(),
-      def_id: missing(),
-    },
+    base: @symbols.SymBase::make(
+      @symbols.Name::local("op"),
+      missing(),
+      missing(),
+    ),
     tparams: [],
     vparams: [],
     bparams: [],
@@ -710,22 +703,20 @@ fn handler_fixture(
 ) -> HandlerFixture {
   // interface Op { def op(...): Int }
   let op_iface = @symbols.Sym::Interface({
-    base: {
-      uid: @util.fresh_uid(),
-      name: @symbols.Name::local("Op"),
-      decl: missing(),
-      def_id: missing(),
-    },
+    base: @symbols.SymBase::make(
+      @symbols.Name::local("Op"),
+      missing(),
+      missing(),
+    ),
     tparams: [],
     operations: [],
   })
   let op_sym = @symbols.Sym::Operation({
-    base: {
-      uid: @util.fresh_uid(),
-      name: @symbols.Name::local("op"),
-      decl: missing(),
-      def_id: missing(),
-    },
+    base: @symbols.SymBase::make(
+      @symbols.Name::local("op"),
+      missing(),
+      missing(),
+    ),
     tparams: [],
     vparams: [],
     bparams: [],
@@ -1045,12 +1036,11 @@ test "var and assignment become Var/Get/Put" {
 
   let var_capture = @symbols.Sym::capture_param(@symbols.Name::local("x"))
   let var_sym = @symbols.Sym::VarBinder({
-    base: {
-      uid: @util.fresh_uid(),
-      name: @symbols.Name::local("x"),
-      decl: missing(),
-      def_id: missing(),
-    },
+    base: @symbols.SymBase::make(
+      @symbols.Name::local("x"),
+      missing(),
+      missing(),
+    ),
     tpe: Some(@symbols.t_int()),
     capture: var_capture,
   })
@@ -1184,12 +1174,11 @@ test "regions become Region and Alloc" {
 
   // reg r2 = 1; region r { () }
   let r2_sym = @symbols.Sym::RegBinder({
-    base: {
-      uid: @util.fresh_uid(),
-      name: @symbols.Name::local("r2"),
-      decl: missing(),
-      def_id: missing(),
-    },
+    base: @symbols.SymBase::make(
+      @symbols.Name::local("r2"),
+      missing(),
+      missing(),
+    ),
     tpe: Some(@symbols.t_int()),
     region: region_sym,
   })

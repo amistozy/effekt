@@ -1876,7 +1876,7 @@ fn Namer::resolve_value_type(
             if alias.tparams.length() != targs.length() {
               self.context.abort(
                 t.span,
-                "Type alias \{alias.base.name.name} expects \{alias.tparams.length()} type arguments, but got \{targs.length()}.",
+                "Type alias \{alias.base.name().name} expects \{alias.tparams.length()} type arguments, but got \{targs.length()}.",
               )
             }
             TypeSubst(alias.tparams, targs).value_type(alias.tpe)
@@ -2086,7 +2086,7 @@ fn Namer::resolve_with_aliases(
           if alias.tparams.length() != args.length() {
             self.context.abort(
               tpe.span,
-              "Effect alias \{alias.base.name.name} expects \{alias.tparams.length()} type arguments, but got \{args.length()}.",
+              "Effect alias \{alias.base.name().name} expects \{alias.tparams.length()} type arguments, but got \{args.length()}.",
             )
           }
           let targs = args.map(a => self.resolve_value_type(a, false))

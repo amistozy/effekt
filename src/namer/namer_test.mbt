@@ -238,7 +238,7 @@ fn is_user_function_named(
 ) -> Bool {
   match context.symbol_of(uid) {
     Some(@symbols.Sym::UserFunction(f)) =>
-      f.base.name.name == name && f.base.name.path == path
+      f.base.name().name == name && f.base.name().path == path
     _ => false
   }
 }
@@ -297,7 +297,7 @@ fn call_target_contains_field(
       target.symbols.any(group => {
         group.any(sym => {
           match sym {
-            @symbols.Sym::Field(field) => field.base.name.name == name
+            @symbols.Sym::Field(field) => field.base.name().name == name
             _ => false
           }
         })

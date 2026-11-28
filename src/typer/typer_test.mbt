@@ -18,12 +18,11 @@ fn test_ctx() -> @source.Context {
 
 ///|
 fn base(name : String) -> @symbols.SymBase {
-  {
-    uid: @util.fresh_uid(),
-    name: @symbols.Name::local(name),
-    decl: @util.Span::missing(),
-    def_id: @util.Span::missing(),
-  }
+  @symbols.SymBase::make(
+    @symbols.Name::local(name),
+    @util.Span::missing(),
+    @util.Span::missing(),
+  )
 }
 
 ///|

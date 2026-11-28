@@ -2,19 +2,22 @@
 //
 // Upstream builds symbols with case-class constructors (`UserFunction(...)`,
 // `DataType(...)`, ...); in this port a `Sym` is one variant of a single enum
-// carrying a plain struct, so all construction happens here. Keeping it in one
-// place also means the traversal in `namer.mbt` reads like the upstream code.
+// carrying a plain struct, so the namer composes the payload itself, out of the
+// pieces `symbols` publishes: a base from `SymBase::make` (which is where the
+// unique `uid` comes from) and the accessors declared next to the variant.
+// Keeping it in one place also means the traversal in `namer.mbt` reads like the
+// upstream code.
 
 ///|
 fn mk_base(name : Name, decl : Span) -> @symbols.SymBase {
-  { uid: fresh_uid(), name, decl, def_id: Span::missing(), }
+  @symbols.SymBase::make(name, decl, Span::missing())
 }
 
 ///|
 /// The base of a symbol whose defining identifier is known separately from the
 /// declaration it appears in (upstream annotates both).
 fn mk_base_at(name : Name, decl : Span, def_id : Span) -> @symbols.SymBase {
-  { uid: fresh_uid(), name, decl, def_id, }
+  @symbols.SymBase::make(name, decl, def_id)
 }
 
 ///|
