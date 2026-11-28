@@ -344,7 +344,10 @@ fn[T] Typer::panic(self : Typer, msg : String) -> T raise EffektError {
 /// candidate does not leave its choice behind; `commit` flushes the table into
 /// the `Context`.
 fn Typer::assign_symbol(self : Typer, uid : Int32, sym : Sym) -> Unit {
-  self.st.ann = { ..self.st.ann, symbols: self.st.ann.symbols.insert(uid, sym), }
+  self.st.ann = {
+    ..self.st.ann,
+    symbols: self.st.ann.symbols.insert(uid, sym),
+  }
 }
 
 ///|
