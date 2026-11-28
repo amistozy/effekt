@@ -10,8 +10,6 @@ pub fn async_capture() -> Sym
 
 pub fn available_type_names(Scope, Bindings) -> Array[Array[String]]
 
-pub fn block_candidates(ArrayView[Array[Sym]]) -> Array[Array[Sym]]
-
 pub fn bool_type_sym() -> Sym
 
 pub fn bottom_type_sym() -> Sym
@@ -63,6 +61,8 @@ pub fn[T] or_else(T?, () -> T? raise @util.EffektError) -> T? raise @util.Effekt
 pub fn region_type_sym() -> Sym
 
 pub fn require_value_or_block(String, Sym, Array[Sym]) -> Unit raise @util.EffektError
+
+pub fn resolve_call_target(ArrayView[Array[Sym]]) -> CallTargetCandidates
 
 pub fn root_bindings() -> Bindings
 
@@ -143,6 +143,11 @@ pub(all) enum BlockType {
 }
 pub fn BlockType::interface_name(Self) -> Name?
 pub impl Show for BlockType
+
+pub(all) enum CallTargetCandidates {
+  Value(Sym)
+  Blocks(Array[Array[Sym]])
+}
 
 pub(all) struct CallTargetSym {
   base : SymBase

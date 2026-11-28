@@ -831,7 +831,11 @@ fn Typer::capability_for(
       Sym::capture_param(effect_name(target)),
     )
     frame.bind_fresh_capability(cap)
-    self.assert_concrete_effect(self.st.u.prune_block(target), span)
+    // The capability keeps the request's type *as far as it is known*, unknowns
+    // included (upstream `CapabilityScope`: "a capability's type may contain
+    // unknowns"). A later use of the same interface finds this capability as a
+    // candidate and unifying with it is what solves the unknowns — that is the
+    // reuse `pos/capabilities/merge_unknown` is about.
     return cap
   }
   let mut note : @util.Subdiagnostic? = None
@@ -1244,10 +1248,16 @@ fn Typer::assert_concrete_effect(
 fn Typer::assert_concrete_function(
   self : Typer,
   id : IdDef,
+  span : Span,
   tpe : BlockType,
 ) -> Unit raise EffektError {
   if !self.unknowns_block(tpe).is_empty() {
-    self.abort(id.span, "Cannot fully infer type for \{id.name}: \{tpe}")
+    // Upstream reports this at the definition (its focus), whose span is a
+    // point there: the caret underlines the `def`, not the name.
+    self.abort(
+      span.at_start(),
+      "Cannot fully infer type for \{id.name}: \{tpe}",
+    )
   }
 }
 
@@ -1832,7 +1842,7 @@ fn Typer::synth_def(self : Typer, d : Def) -> TyRes[Unit] raise EffektError {
         }
       })
       let substituted = self.st.u.prune_block(result)
-      self.assert_concrete_function(id, substituted)
+      self.assert_concrete_function(id, d.span, substituted)
       self.bind_block(sym, substituted)
       self.annotate_block(d.uid, substituted)
       TyRes((), unhandled)

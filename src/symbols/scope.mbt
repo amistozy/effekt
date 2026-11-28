@@ -570,13 +570,27 @@ pub fn is_block_target(sym : Sym) -> Bool {
 }
 
 ///|
-/// The block candidates of a call target `f(...)` among `groups` (innermost scope
-/// first): a single value in the tightest scope shadows the blocks, otherwise the
-/// blocks of every scope are the candidates. An empty result means there is no
-/// block to call — either the name is unbound or a value shadows it (upstream
-/// `Namer.resolveFunctionCalltarget`; the type checker uses the same rule for an
-/// implicit block argument).
-pub fn block_candidates(groups : ArrayView[Array[Sym]]) -> Array[Array[Sym]] {
+/// How the name of a call target resolves among the terms bound to it, `groups`
+/// being the scopes' bindings, innermost first (upstream `Scope.lookupOverloaded`
+/// followed by `resolveFunctionCalltarget`).
+pub(all) enum CallTargetCandidates {
+  /// A value in the tightest scope shadows the blocks: it is the target, and
+  /// calling it means unboxing it.
+  Value(Sym)
+  /// The blocks of each scope, innermost first.
+  Blocks(Array[Array[Sym]])
+}
+
+///|
+/// The candidates of a call target `f(...)` among `groups` (innermost scope
+/// first): a single value in the tightest scope shadows the blocks, otherwise
+/// the blocks of every scope are the candidates (upstream
+/// `Namer.resolveFunctionCalltarget`). The namer and the implicit argument
+/// search both use this rule; an empty `Blocks` means there is nothing to call
+/// — the name is unbound or only operations carry it.
+pub fn resolve_call_target(
+  groups : ArrayView[Array[Sym]],
+) -> CallTargetCandidates {
   for terms in groups {
     guard !terms.is_empty() else { continue }
     if terms.all(is_block_target) {
@@ -587,13 +601,15 @@ pub fn block_candidates(groups : ArrayView[Array[Sym]]) -> Array[Array[Sym]] {
           out.push(blocks)
         }
       }
-      return out
+      return Blocks(out)
     }
     if terms.any(is_value_target) {
-      return []
+      // Values cannot be overloaded; the namer reports several of them in one
+      // scope before this rule is asked.
+      return Value(terms[0])
     }
   }
-  []
+  Blocks([])
 }
 
 ///|

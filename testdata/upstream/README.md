@@ -39,12 +39,8 @@ The expected diagnostics of a negative test come either from its `.check` file
 the `// ERROR <text>` / `// WARN <text>` comments in the source — exactly the
 two sources upstream's `EffektTests.scala` uses. The port matches severity, line
 and wording, and `scripts/upstream.ps1 -Strict` compares the whole rendered
-diagnostics of every negative test with its `.check` file: 251 of the 252
-compared are identical. The one that differs only in rendering:
-
-| Test | Difference |
-|---|---|
-| `neg/overloading/implicit_value_shadows_function` | "Cannot typecheck call to fmt. Does a function/method with that name exist?" where upstream explains that `fmt` is a value of type `Int`; upstream finds the value as a call candidate and fails while unboxing it (`Annotations.UnboxParent` naming it), this port finds no candidate at all |
+diagnostics of every negative test with its `.check` file: all 253 compared are
+identical to upstream's recording.
 
 Run them with `powershell -File scripts/upstream.ps1` (add `-Filter <substring>`
 to run a subset). The script keeps a baseline that can only grow, apart from a
@@ -52,25 +48,19 @@ re-sync, which re-bases it.
 
 ## Tests upstream passes that this port does not
 
-At the synced revision the corpus is 466 of 469 positive tests, 91 of 91
-benchmarks, 10 of 10 case studies, 7 of 7 without optimizations and 256 of 261
-negative tests. The ones that do not pass belong to two language features the
-port has not ported yet:
+At the synced revision the corpus is 468 of 469 positive tests, 91 of 91
+benchmarks, 10 of 10 case studies, 7 of 7 without optimizations and 257 of 261
+negative tests. What does not pass:
 
-- **Effects over block types** (upstream `#1616`, `#1614`). An effect whose type
-  argument is a block type, and the captures of that block, are not modelled:
-  `pos/capabilities/merge_unknown`, `pos/issue1622` and
-  `neg/namer/capture_ambiguous_block_parameters`,
-  `neg/namer/capture_ambiguous_effects`. These were written against a typer that
-  keeps a block type's captures with the block type instead of in a separate
-  list (#1616, not ported); they also compare effects up to binder renaming
-  (#1614, ported) and keep existential type parameters in the backtracked state
-  (#1618, ported).
-- **Diagnostics that nest**: `neg/namer/out_of_scope_region`,
-  `neg/overloading/implicit_cutoff_too_deep`, and the wording of
-  `neg/lexical_capability_selection_all_bad` (it reports that `U` cannot be
-  inferred where upstream reports that `helloWorld`'s type cannot be inferred and
-  that neither handler is used).
+- **Ambiguous captures of block parameters** (upstream `#1616`): an effect whose
+  type argument is a block type, and the captures of that block, are not
+  modelled. The two tests, `neg/namer/capture_ambiguous_block_parameters` and
+  `neg/namer/capture_ambiguous_effects`, are *accepted* rather than rejected:
+  upstream keeps a block type's captures with the block type instead of in a
+  separate list (#1616, not ported) and reports the ambiguity there.
+- **Diagnostics that nest**: `neg/namer/out_of_scope_region` and
+  `neg/overloading/implicit_cutoff_too_deep` (both need a sub-diagnostic this
+  port does not produce).
 
 `stdlib/network/contract` compiles but prints a different message: node's
 `ECONNREFUSED` wording differs on this platform.

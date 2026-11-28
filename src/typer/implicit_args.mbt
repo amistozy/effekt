@@ -356,30 +356,39 @@ fn Typer::implicit_block_term(
       }
       let scope = self.implicit_scope(call)
       // Like for `f(...)`: a value in the innermost scope shadows the blocks
-      // (upstream calls `resolveFunctionCalltarget` here), so no candidate is
-      // left and the generated call fails — instead of silently using a function
-      // of the same name from an outer scope.
-      let candidates = @symbols.block_candidates(
-        @symbols.lookup_terms_in_scope(
-          scope.scope,
-          scope.imports,
-          scope.defaults,
-          name,
-        ),
+      // (upstream calls `resolveFunctionCalltarget` here). The call then goes
+      // through the value's box, which is what makes a value of function type
+      // instantiate the argument and a value of any other type fail with the
+      // message that it cannot be called as a function.
+      let groups = @symbols.lookup_terms_in_scope(
+        scope.scope,
+        scope.imports,
+        scope.defaults,
+        name,
       )
-      let target = @source.IdRef(name, span)
-      self.assign_symbol(
-        target.uid,
-        @symbols.Sym::call_target(candidates, Some(scope.scope)),
-      )
+      let target : @source.CallTarget = match
+        @symbols.resolve_call_target(groups) {
+        @symbols.CallTargetCandidates::Value(sym) => {
+          let value = self.var_term_for(sym, span)
+          let unbox = mk_term(span, @source.TermKind::Unbox(value))
+          self.ctx.assign_unbox_parent(
+            unbox.uid,
+            @source.UnboxParent::CallTarget(name),
+          )
+          @source.CallTarget::ExprTarget(unbox)
+        }
+        @symbols.CallTargetCandidates::Blocks(candidates) => {
+          let id = @source.IdRef(name, span)
+          self.assign_symbol(
+            id.uid,
+            @symbols.Sym::call_target(candidates, Some(scope.scope)),
+          )
+          @source.CallTarget::IdTarget(id)
+        }
+      }
       let callee = mk_term(
         span,
-        @source.TermKind::Call(
-          @source.CallTarget::IdTarget(target),
-          [],
-          vargs,
-          bargs,
-        ),
+        @source.TermKind::Call(target, [], vargs, bargs),
       )
       // The generated call is itself a call site: record the scope, so that
       // implicit arguments *it* needs (recursive implicits, e.g. `typeTag` or
