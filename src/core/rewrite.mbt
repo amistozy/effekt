@@ -54,26 +54,57 @@ fn Rewrite::rewrite_id(self : Rewrite, id : Sym) -> Sym {
 }
 
 ///|
+/// Whether this pass can change anything inside a type annotation.
+///
+/// A `Rewrite` whose `on_id` and `on_captures` are both `None` replaces
+/// statements, blocks or expressions only — most of the passes below — and then
+/// the congruence over the type language is the identity. Rebuilding it would
+/// allocate a fresh copy of every annotation in the tree, and `rewrite_captures`
+/// would deduplicate every capture set on the way, for a result equal to the
+/// input. Checked once per type, not once per node: the recursion inside
+/// `rewrite_type` never comes back through here.
+fn Rewrite::rewrites_types(self : Rewrite) -> Bool {
+  self.on_id is Some(_) || self.on_captures is Some(_)
+}
+
+///|
 fn Rewrite::rewrite_captures(self : Rewrite, capt : Captures) -> Captures {
   match self.on_captures {
     Some(f) => f(capt)
     None =>
       match capt {
         CaptureSetOf(cs) =>
-          CaptureSetOf(dedup_syms(cs.map(c => self.rewrite_id(c))))
-        CaptVar(c) => CaptVar(self.rewrite_id(c))
+          if self.on_id is None {
+            capt
+          } else {
+            CaptureSetOf(dedup_syms(cs.map(c => self.rewrite_id(c))))
+          }
+        CaptVar(c) =>
+          if self.on_id is None {
+            capt
+          } else {
+            CaptVar(self.rewrite_id(c))
+          }
       }
   }
 }
 
 ///|
 fn Rewrite::rewrite_value_type(self : Rewrite, tpe : ValueType) -> ValueType {
-  rewrite_type(tpe, self)
+  if self.rewrites_types() {
+    rewrite_type(tpe, self)
+  } else {
+    tpe
+  }
 }
 
 ///|
 fn Rewrite::rewrite_block_type(self : Rewrite, tpe : BlockType) -> BlockType {
-  rewrite_block_type(tpe, self)
+  if self.rewrites_types() {
+    rewrite_block_type(tpe, self)
+  } else {
+    tpe
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -122,6 +153,11 @@ fn Rewrite::rewrite_expr_children(
 
 ///|
 fn Rewrite::rewrite_block_var(self : Rewrite, b : BlockVar) -> BlockVar {
+  // a `BlockVar` is its id, its type and its captures, so with both hooks unset
+  // it is already the rewritten form
+  if !self.rewrites_types() {
+    return b
+  }
   BlockVar::BlockVar(
     self.rewrite_id(b.id),
     self.rewrite_block_type(b.annotated_tpe),
@@ -171,11 +207,17 @@ fn Rewrite::rewrite_block_lit(
 
 ///|
 fn Rewrite::rewrite_value_param(self : Rewrite, p : ValueParam) -> ValueParam {
+  if !self.rewrites_types() {
+    return p
+  }
   ValueParam(self.rewrite_id(p.id), self.rewrite_value_type(p.tpe))
 }
 
 ///|
 fn Rewrite::rewrite_block_param(self : Rewrite, p : BlockParam) -> BlockParam {
+  if !self.rewrites_types() {
+    return p
+  }
   BlockParam(
     self.rewrite_id(p.id),
     self.rewrite_block_type(p.tpe),

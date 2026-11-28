@@ -1,3 +1,8 @@
 import {
   "amistozy/effekt/src/util",
 }
+
+import {
+  "amistozy/effekt/src/util",
+  "moonbitlang/core/bench",
+} for "test"
