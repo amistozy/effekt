@@ -63,6 +63,7 @@ pub struct Loader {
   shown : Map[String, String]
   sources : Map[String, @util.Source]
   trees : Map[String, @source.ModuleDecl]
+  mut prelude : Array[@source.Include]?
 }
 pub fn Loader::Loader(Array[String]) -> Self
 pub fn Loader::load_tree(Self, String, @source.Context, (@util.Source, @source.Context) -> @source.ModuleDecl? raise @util.EffektError) -> @source.ModuleDecl raise @util.EffektError

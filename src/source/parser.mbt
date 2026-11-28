@@ -706,7 +706,9 @@ fn[T] Parser::backtrack(
   let before = self.position
   let before_previous = self.previous
   let label_before = self.current_label
-  let recoverable_before = self.diagnostics.copy()
+  // The diagnostics this attempt adds are dropped when it fails; remembering how
+  // many there were is enough, and it does not copy the array on every attempt.
+  let recoverable_before = self.diagnostics.length()
   let before_end = self.raw_token_at(before).end
   let result = try {
     let value = p()
@@ -720,8 +722,7 @@ fn[T] Parser::backtrack(
       self.previous = before_previous
       self.current_label = label_before
       if restore_recoverable {
-        self.diagnostics.clear()
-        self.diagnostics.append(recoverable_before)
+        self.diagnostics.truncate(recoverable_before)
       }
       let p = self.pos()
       Maybe::none(Span::with_origin(self.source, p, p, Synthesized))
@@ -1186,41 +1187,65 @@ fn Parser::toplevel_def(self : Parser, info : Info) -> Def raise EffektError {
 }
 
 ///|
-fn Parser::toplevel_defs(self : Parser) -> Array[Def] raise EffektError {
-  self.documented(info => self.toplevel_defs_with(info))
+/// Parses one definition (or a whole namespace) and adds it to `out`. Returns
+/// whether more definitions may follow: a namespace without braces takes the
+/// rest of the file itself, so it ends the list.
+fn Parser::toplevel_def_into(
+  self : Parser,
+  out : Array[Def],
+  info : Info,
+) -> Bool raise EffektError {
+  if self.peek(KNamespace) {
+    self.consume(KNamespace)
+    let id = self.id_def()
+    let mut more = true
+    let body = if self.peek(TLBrace) {
+      self.braces(() => self.toplevel_defs())
+    } else {
+      more = false
+      self.toplevel_defs()
+    }
+    out.push(mk_def(self.span(), info, NamespaceDef(id, body)))
+    more
+  } else if info.is_extern || self.is_toplevel() {
+    out.push(self.toplevel_def(info))
+    true
+  } else {
+    false
+  }
 }
 
 ///|
+/// The definitions of a file, in source order, each with its own documentation.
+///
+/// The loop is explicit rather than one recursive call per definition: the
+/// recursive form copied the tail of the list at every definition (quadratic in
+/// the number of definitions) and overflowed the stack at a few hundred of them.
+fn Parser::toplevel_defs(self : Parser) -> Array[Def] raise EffektError {
+  let defs : Array[Def] = []
+  let mut more = true
+  while more {
+    self.documented(info => {
+      more = self.nonterminal(() => self.toplevel_def_into(defs, info))
+    })
+  }
+  defs
+}
+
+///|
+/// The definitions of a file whose first one is already documented by the caller
+/// (`program` reads the leading doc comment before it knows whether it belongs to
+/// the module, an import or a definition).
 fn Parser::toplevel_defs_with(
   self : Parser,
-  info : Info,
+  first : Info,
 ) -> Array[Def] raise EffektError {
-  self.nonterminal(() => {
-    if self.peek(KNamespace) {
-      self.consume(KNamespace)
-      let id = self.id_def()
-      if self.peek(TLBrace) {
-        let defs = self.braces(() => self.toplevel_defs())
-        let rest = self.toplevel_defs()
-        let span = self.span()
-        let result : Array[Def] = [mk_def(span, info, NamespaceDef(id, defs))]
-        result.append(rest)
-        result
-      } else {
-        let defs = self.toplevel_defs()
-        let span = self.span()
-        [mk_def(span, info, NamespaceDef(id, defs))]
-      }
-    } else if info.is_extern || self.is_toplevel() {
-      let def = self.nonterminal(() => self.toplevel_def(info))
-      let rest = self.toplevel_defs()
-      let result : Array[Def] = [def]
-      result.append(rest)
-      result
-    } else {
-      []
-    }
-  })
+  let defs : Array[Def] = []
+  let more = self.nonterminal(() => self.toplevel_def_into(defs, first))
+  if more {
+    defs.append(self.toplevel_defs())
+  }
+  defs
 }
 
 ///|

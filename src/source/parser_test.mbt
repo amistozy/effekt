@@ -872,3 +872,21 @@ test "parser: the lines of a raw string are joined" {
   }
   assert_eq(text, "a\r\nb")
 }
+
+// ---------------------------------------------------------------------------
+// Size
+// ---------------------------------------------------------------------------
+
+///|
+/// A file of many definitions is a long *list*, not a deeply nested parse: the
+/// parser loops over the definitions instead of recursing once per definition,
+/// which used to overflow the stack at a few hundred of them (and copied the
+/// tail of the list at every step).
+test "parse: a thousand definitions" {
+  let lines : Array[String] = []
+  for i in 0..<1000 {
+    lines.push("def f\{i}(x: Int): Int = x + \{i}")
+  }
+  let d = module_ok(lines.join("\n"))
+  assert_eq(defs_of(d).length(), 1000)
+}

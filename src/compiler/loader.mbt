@@ -6,17 +6,16 @@
 
 ///|
 /// The prelude, in the order upstream's `Runner.prelude` lists it: dependencies
-/// first, so that every module can be resolved in include order.
-fn prelude_paths() -> Array[String] {
-  [
-    "effekt", "option", "partial", "stream", "control", "list", "result", "exception",
-    "array", "char", "bytearray", "stringbuffer", "string", "ref",
-  ]
-}
+/// first, so that every module can be resolved in include order. It is the same
+/// list for every compilation, so it is built once.
+let prelude_paths : Array[String] = [
+  "effekt", "option", "partial", "stream", "control", "list", "result", "exception",
+  "array", "char", "bytearray", "stringbuffer", "string", "ref",
+]
 
 ///|
 fn is_prelude_path(path : String) -> Bool {
-  prelude_paths().contains(path)
+  prelude_paths.contains(path)
 }
 
 ///|
@@ -38,10 +37,19 @@ fn Loader::implicit_includes(self : Loader, path : String) -> Array[Include] {
 
 ///|
 /// The implicit includes themselves, regardless of the importing module.
+///
+/// Locating them searches the roots, so the result is cached: every loaded
+/// module asks for the same includes, and probing the filesystem once per
+/// candidate for each of them was the most expensive part of loading a module.
 fn Loader::prelude_includes(self : Loader) -> Array[Include] {
-  prelude_paths()
-  .filter(p => locate_in(self.prelude_roots, p) is Some(_))
-  .map(p => { path: p, span: Span::missing(), })
+  if self.prelude is Some(includes) {
+    return includes
+  }
+  let includes : Array[Include] = prelude_paths
+    .filter(p => locate_in(self.prelude_roots, p) is Some(_))
+    .map(p => { path: p, span: Span::missing(), })
+  self.prelude = Some(includes)
+  includes
 }
 
 ///|
@@ -90,6 +98,9 @@ pub struct Loader {
   shown : Map[String, String]
   sources : Map[String, Source]
   trees : Map[String, ModuleDecl]
+  /// The implicit includes, once they have been located (see
+  /// `prelude_includes`). `None` until then and again after the roots change.
+  mut prelude : Array[Include]?
 }
 
 ///|
@@ -100,6 +111,7 @@ pub fn Loader::Loader(roots : Array[String]) -> Loader {
     shown: Map([]),
     sources: Map([]),
     trees: Map([]),
+    prelude: None,
   }
 }
 
@@ -114,6 +126,7 @@ fn Loader::set_shown(self : Loader, root : String, shown : String) -> Unit {
 /// Restricts the directories the implicit prelude is searched in.
 fn Loader::set_prelude_roots(self : Loader, roots : Array[String]) -> Unit {
   self.prelude_roots = roots
+  self.prelude = None
 }
 
 ///|
