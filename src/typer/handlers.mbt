@@ -351,19 +351,25 @@ fn Typer::check_function_argument(
       let body_region = @symbols.Captures::CaptVar(
         self.fresh_capt_var("anonymous"),
       )
-      let res = self.binding_capabilities(node.uid, capabilities, () => {
-        self.flowing_into(body_region, () => {
-          // The literal's result is expected to have the function type's result,
-          // which is an expectation of its own: a handler clause's explanation
-          // does not apply to it (upstream derives a fresh `Expected` here).
-          let saved = self.handler_result
-          self.handler_result = None
-          defer {
-            self.handler_result = saved
-          }
-          self.check_stmt(body, Some(expected_return))
-        })
-      })
+      let res = self.binding_capabilities(
+        node.uid,
+        capabilities,
+        { places: [], note: None, span: arg.span, },
+        () => {
+          self.flowing_into(body_region, () => {
+            // The literal's result is expected to have the function type's
+            // result, which is an expectation of its own: a handler clause's
+            // explanation does not apply to it (upstream derives a fresh
+            // `Expected` here).
+            let saved = self.handler_result
+            self.handler_result = None
+            defer {
+              self.handler_result = saved
+            }
+            self.check_stmt(body, Some(expected_return))
+          })
+        },
+      )
       self.using_capture_without(body_region, capt_param_syms)
 
       let tpe = @symbols.BlockType::FunctionType(
@@ -441,7 +447,7 @@ fn Typer::infer_function_argument(
       })
       let distinct_effs = res.effs.distinct()
       let capabilities = canonical_order(distinct_effs.effects).map(e => {
-        if caps.get(interface_key(e)) is Some(cap) {
+        if self.capability_bound_for(caps, e) is Some(cap) {
           cap
         } else {
           self.fresh_capability_for(e, Sym::capture_param(effect_name(e)))
@@ -693,11 +699,16 @@ fn Typer::check_op_clause(
       let body_region = @symbols.Captures::CaptVar(
         self.fresh_capt_var("opclause"),
       )
-      let res = self.binding_capabilities(clause.uid, capabilities, () => {
-        self.flowing_into(body_region, () => {
-          self.check_stmt(clause.body, Some(tpe))
-        })
-      })
+      let res = self.binding_capabilities(
+        clause.uid,
+        capabilities,
+        { places: [], note: None, span: clause.span, },
+        () => {
+          self.flowing_into(body_region, () => {
+            self.check_stmt(clause.body, Some(tpe))
+          })
+        },
+      )
       self.using_capture_without(body_region, cparams)
       self.annotate_value(clause.uid, res.tpe)
       eff_diff(res.effs, effs)
@@ -854,11 +865,26 @@ fn Typer::check_try_handle(
   let continuation_handled = self.without(continuation_capt, handled_captures)
 
   // (2) check the handled program
-  let prog_res = self.binding_capabilities(node.uid, provided_capabilities, () => {
-    self.flowing_into(continuation_handled, () => {
-      self.check_stmt(prog, expected)
-    })
+  // Upstream `BindSome.candidate` for a `try`: the name a handler's capability
+  // was bound to, or the interface it handles when the name is implicit.
+  let places : Array[Span] = handlers.map(h => {
+    if h.capability is Some(bp) {
+      bp.id.span
+    } else {
+      h.implementation.interface.span
+    }
   })
+  let frame : CapabilityFrame = { places, note: None, span: node.span, }
+  let prog_res = self.binding_capabilities(
+    node.uid,
+    provided_capabilities,
+    frame,
+    () => {
+      self.flowing_into(continuation_handled, () => {
+        self.check_stmt(prog, expected)
+      })
+    },
+  )
 
   // (3) check the handlers
   let mut handler_effs = Effects::empty()

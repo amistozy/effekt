@@ -175,6 +175,10 @@ pub struct Typer {
   /// `Because.HandlerClauseResult`): a mismatch against the type of the handled
   /// statement reads better with `resume` explained than with "expected".
   mut handler_result : HandlerResult?
+  /// The `main` functions of the module being checked (upstream
+  /// `Context.findMain`), so that the capability frame of a definition can say
+  /// that `main` cannot have effects.
+  mut main_syms : Array[Sym]
 }
 
 ///|
@@ -217,6 +221,7 @@ pub fn Typer::Typer(ctx : Context) -> Typer {
     pending_matches: [],
     wf_aborted: false,
     handler_result: None,
+    main_syms: [],
   }
 }
 
@@ -658,34 +663,6 @@ fn capture_of_capability(cap : Sym) -> Sym {
 }
 
 ///|
-/// Checks whether two value types can be unified without recording anything
-/// (upstream `DummyUnifier.checkSubtype`): the state and the diagnostics are
-/// restored afterwards.
-fn Typer::types_compatible(
-  self : Typer,
-  inferred : ValueType,
-  concrete : ValueType,
-) -> Bool {
-  let before = self.st.backup()
-  defer {
-    self.st = before
-  }
-  let (unified, failed, _, _, _) = self.muted(() => {
-    try {
-      self.unify_value_types(
-        inferred,
-        concrete,
-        MergeTypes(inferred, concrete, NoArms),
-      )
-      true
-    } catch {
-      _ => false
-    }
-  })
-  unified && !failed
-}
-
-///|
 /// Unifies the interface arguments of an effect with those of the capability
 /// bound for it (upstream `C.requireSubtype`): `do Go()` performs `Go[?T]`, and
 /// the capability in scope is `Go[String]`, which solves `?T` before the effect
@@ -716,22 +693,76 @@ fn Typer::unify_capability_interface(
 }
 
 ///|
+/// One capability a search tried, and why it did not fit (upstream's
+/// `(candidate, failure)` pair).
+priv struct TriedCapability {
+  /// The frame that bound the capability, which is where it is shown.
+  frame : CapScope
+  cap : Sym
+  errors : Array[Message]
+}
+
+///|
 /// Whether the capability `cap` can be the one an effect of type `target`
-/// performs (upstream `Context.tryCapability`): the interfaces have to match and
-/// their type arguments have to unify. Nothing is recorded — the caller commits
-/// the unification of the capability it picked.
-fn Typer::capability_fits(self : Typer, target : BlockType, cap : Sym) -> Bool {
-  guard target is @symbols.BlockType::InterfaceType(ctor, args) else {
-    return false
+/// performs (upstream `Context.tryCapability`): the interface types are unified
+/// in a region that is rolled back again, so nothing is recorded — the caller
+/// commits the unification of the capability it picked. `None` means it fits;
+/// otherwise the diagnostics of the failed unification, which is what a
+/// candidate of a resolution that failed shows.
+fn Typer::try_capability(
+  self : Typer,
+  target : BlockType,
+  cap : Sym,
+) -> Array[Message]? {
+  guard capability_type(cap) is Some(cap_tpe) else { return None }
+  let before = self.st.backup()
+  let (_, failed, messages, _, _) = self.muted(() => {
+    self.unify_block_types(target, cap_tpe, ExpectedBlock(target, cap_tpe)) catch {
+      _ => ()
+    }
+  })
+  // Trying a capability leaves no trace: the state is put back before the
+  // recorded diagnostics are handed out.
+  self.st = before
+  if failed {
+    Some(messages)
+  } else {
+    None
   }
-  guard capability_type(cap) is Some(cap_tpe) else { return false }
-  guard self.st.u.prune_block(cap_tpe)
-    is @symbols.BlockType::InterfaceType(cap_ctor, cap_args) &&
-    ctor == cap_ctor &&
-    args.length() == cap_args.length() else {
-    return false
+}
+
+///|
+/// Takes the capability a search settled on: unifying the interface for real is
+/// what solves type arguments the effect may still have, and the effect that is
+/// *performed* is the capability's type — which has to be concrete, because the
+/// request may still have unknowns the capability solved (`pos/issue1211a`).
+fn Typer::commit_capability(
+  self : Typer,
+  target : BlockType,
+  cap : Sym,
+  span : Span,
+) -> Unit raise EffektError {
+  self.unify_capability_interface(target, cap)
+  if capability_type(cap) is Some(t) {
+    self.assert_concrete_effect(self.st.u.prune_block(t), span)
   }
-  args.zip(cap_args).all(p => self.types_compatible(p.0, p.1))
+}
+
+///|
+/// How a capability reads as the candidate of an effect that did not resolve to
+/// it: the line the handler bound it at, or its type when the binding has no
+/// syntax of its own (upstream `CapabilityScope.candidate`).
+fn capability_candidate(
+  frame : CapScope,
+  cap : Sym,
+  errors : ArrayView[Message],
+) -> Candidate {
+  let text = if capability_type(cap) is Some(t) {
+    "\{t}"
+  } else {
+    cap.name().name
+  }
+  { text, declaration: frame.place_of(cap), errors: errors.to_owned(), }
 }
 
 ///|
@@ -743,6 +774,10 @@ fn Typer::capability_fits(self : Typer, target : BlockType, cap : Sym) -> Bool {
 /// is undone; only the winner is unified for real, which is what solves type
 /// arguments an effect may still have — `result { action(candidate) }` binds
 /// `Exception[?E]`, and the block's body then performs `Exception[E]`.
+///
+/// A capability that does not fit is not discarded quietly: when nothing fits,
+/// the capabilities that were tried are the explanation (upstream
+/// `CapabilityResolution`), which is what `neg/capabilities/other_types` reads.
 fn Typer::capability_for(
   self : Typer,
   tpe : BlockType,
@@ -751,27 +786,28 @@ fn Typer::capability_for(
   let target = self.st.u.prune_block(tpe)
   // An effect that is not an interface type (a function type used as one) has
   // no handler.
-  guard target is @symbols.BlockType::InterfaceType(ctor, _) else {
+  guard target is @symbols.BlockType::InterfaceType(_, _) else {
     self.abort(span, "Effect \{tpe} is not allowed in this context.")
   }
   let frames = self.st.cap_scope.reached()
-  let mut last_candidates : Array[Sym] = []
+  // The capabilities that were tried and did not fit, innermost frame first
+  // (upstream's `Outcome.Failed`).
+  let tried : Array[TriedCapability] = []
   for frame in frames {
-    let candidates = frame.candidates_for(ctor)
-    last_candidates = candidates
+    let candidates = frame.candidates_for(target)
     if candidates.is_empty() {
       continue
     }
-    let fits = candidates.filter(cap => self.capability_fits(target, cap))
-    if fits.length() == 1 {
-      // Committing is what solves the type arguments of the effect.
-      self.unify_capability_interface(target, fits[0])
-      // The effect that is *performed* is the capability's type, which is what
-      // the caller records; it has to be concrete, the request may still have
-      // unknowns the capability solved (`pos/issue1211a`).
-      if capability_type(fits[0]) is Some(t) {
-        self.assert_concrete_effect(self.st.u.prune_block(t), span)
+    let fits : Array[Sym] = []
+    for cap in candidates {
+      if self.try_capability(target, cap) is Some(errors) {
+        tried.push({ frame, cap, errors, })
+      } else {
+        fits.push(cap)
       }
+    }
+    if fits.length() == 1 {
+      self.commit_capability(target, fits[0], span)
       return fits[0]
     }
     if fits.length() > 1 {
@@ -781,39 +817,64 @@ fn Typer::capability_for(
       msg = msg.details([
         "There are multiple handlers in scope, which all could handle it:",
       ])
-      msg = msg.candidates(fits.map(cap => self.candidate_of(cap, [])))
+      msg = msg.candidates(
+        fits.map(cap => capability_candidate(frame, cap, [])),
+      )
       self.abort_message(msg)
     }
   }
-  // No scope has a capability that fits. The scope of an unannotated function
+  // No frame has a capability that fits. The scope of an unannotated function
   // hands out a fresh one; otherwise the effect is not handled here.
-  if frames.last() is Some(CapScope::BindAll(_, _)) {
-    if self.st.cap_scope.capability_for(target) is Some(cap) {
-      self.assert_concrete_effect(self.st.u.prune_block(target), span)
-      return cap
-    }
+  if frames.last() is Some(CapScope::BindAll(_, _, _) as frame) {
+    let cap = self.fresh_capability_for(
+      target,
+      Sym::capture_param(effect_name(target)),
+    )
+    frame.bind_fresh_capability(cap)
+    self.assert_concrete_effect(self.st.u.prune_block(target), span)
+    return cap
+  }
+  let mut note : @util.Subdiagnostic? = None
+  if frames.last() is Some(frame) {
+    note = frame.binding_note()
   }
   // The only capability that was tried is unified for real, so that the reason
   // it does not fit is reported (upstream `capabilityFor`, `Failed` with one
   // candidate).
-  if last_candidates.length() == 1 {
-    let cap = last_candidates[0]
-    self.unify_capability_interface(target, cap)
-    return cap
+  if tried.length() == 1 {
+    self.commit_capability(target, tried[0].cap, span)
+    return tried[0].cap
   }
-  self.abort(span, "Effect \{tpe} is not allowed in this context.")
+  let mut msg = Message::error(
+    span,
+    "Effect \{target} is not allowed in this context.",
+  )
+  if !tried.is_empty() {
+    msg = msg.details([
+      "There are handlers for it in scope, but for other types:",
+    ])
+    msg = msg.candidates(
+      tried.map(t => capability_candidate(t.frame, t.cap, t.errors)),
+    )
+  }
+  if note is Some(note) {
+    msg = msg.subdiagnostics([note])
+  }
+  self.abort_message(msg)
 }
 
 ///|
 /// Binds `caps` and runs `f` with a capability scope that resolves their
-/// effects to them.
+/// effects to them. `frame` says where the capabilities were written, which is
+/// what a diagnostic that could not resolve an effect to one of them shows.
 fn[T] Typer::binding_capabilities(
   self : Typer,
   uid : Int32,
   caps : Array[Sym],
+  frame : CapabilityFrame,
   f : () -> T raise EffektError,
 ) -> T raise EffektError {
-  self.binding_capability_frame(uid, caps, false, f)
+  self.binding_capability_frame(uid, caps, frame, false, f)
 }
 
 ///|
@@ -826,9 +887,10 @@ fn[T] Typer::binding_declared_capabilities(
   self : Typer,
   uid : Int32,
   caps : Array[Sym],
+  frame : CapabilityFrame,
   f : () -> T raise EffektError,
 ) -> T raise EffektError {
-  self.binding_capability_frame(uid, caps, true, f)
+  self.binding_capability_frame(uid, caps, frame, true, f)
 }
 
 ///|
@@ -836,24 +898,16 @@ fn[T] Typer::binding_capability_frame(
   self : Typer,
   uid : Int32,
   caps : Array[Sym],
+  frame : CapabilityFrame,
   declared : Bool,
   f : () -> T raise EffektError,
 ) -> T raise EffektError {
   self.bind_capabilities(uid, caps)
-  let map : Map[String, Sym] = Map([])
-  for cap in caps {
-    // The capability's own type may still mention a unification variable that
-    // has been solved since it was created; lookups prune, so the key has to
-    // be computed on the pruned type as well.
-    if capability_type(cap) is Some(t) {
-      map.set(interface_key(self.st.u.prune_block(t)), cap)
-    }
-  }
   let parent = self.st.cap_scope
   self.st.cap_scope = if declared {
-    BindDeclared(map, parent)
+    BindDeclared(caps.copy(), frame, parent)
   } else {
-    BindSome(map, parent)
+    BindSome(caps.copy(), frame, parent)
   }
   let result = f()
   self.st.cap_scope = parent
@@ -925,17 +979,18 @@ fn[T] Typer::binding_all_capabilities(
   self : Typer,
   uid : Int32,
   f : () -> T raise EffektError,
-) -> (T, Map[String, Sym]) raise EffektError {
+) -> (T, Array[Sym]) raise EffektError {
   let parent = self.st.cap_scope
-  let caps : Map[String, Sym] = Map([])
-  self.st.cap_scope = BindAll(caps, parent)
+  let caps : Array[Sym] = []
+  self.st.cap_scope = BindAll(caps, CapabilityFrame::anonymous(), parent)
   let result = f()
   // Installing a successful overload candidate replaces the whole state, so the
   // frame installed above is not necessarily the one that is current now; read
-  // the map back from the live frame. (The capability scope itself is shared
-  // between a state and its backups, so this is normally the very same map.)
+  // the capabilities back from the live frame. (The capability scope itself is
+  // shared between a state and its backups, so this is normally the very same
+  // frame.)
   let (caps, frame_parent) = match self.st.cap_scope {
-    BindAll(caps, parent) => (caps, parent)
+    BindAll(caps, _, parent) => (caps, parent)
     _ => (caps, parent)
   }
   self.st.cap_scope = frame_parent
@@ -944,6 +999,28 @@ fn[T] Typer::binding_all_capabilities(
     bound_caps: self.st.ann.bound_caps.insert(uid, []),
   }
   (result, caps)
+}
+
+///|
+/// The capability of `caps` that was created for exactly the effect `tpe`
+/// (upstream keeps the capabilities of a definition and looks the effects up by
+/// their type). The types are pruned on both sides: a capability created while
+/// its effect still had an unsolved type argument is the one the body used, and
+/// the argument has been solved since.
+fn Typer::capability_bound_for(
+  self : Typer,
+  caps : ArrayView[Sym],
+  tpe : BlockType,
+) -> Sym? {
+  let key = interface_key(self.st.u.prune_block(tpe))
+  let mut found : Sym? = None
+  for cap in caps {
+    if capability_type(cap) is Some(t) &&
+      interface_key(self.st.u.prune_block(t)) == key {
+      found = Some(cap)
+    }
+  }
+  found
 }
 
 // ---------------------------------------------------------------------------
@@ -1287,6 +1364,10 @@ fn Typer::check_module(
   self : Typer,
   module : ModuleDecl,
 ) -> Unit raise EffektError {
+  // The `main` functions of the module, for the explanation a definition's
+  // capabilities give (upstream `Context.isMain`, which looks up `findMain`).
+  self.main_syms = []
+  collect_mains(self.ctx, module.defs, self.main_syms)
   // (1) pre-check: store the annotated types of all definitions, so that
   // mutually recursive and forward references work.
   for d in module.defs {
@@ -1578,12 +1659,30 @@ fn Typer::precheck_def(self : Typer, d : Def) -> Unit raise EffektError {
 }
 
 ///|
+/// Where the effects of a definition are written, or its name when none are
+/// (`T` alone declares no effects; upstream `BindSome.declaration`). A `/ {}`
+/// written by the user counts: the annotation is what makes the definition a
+/// boundary that handles nothing.
+fn declared_effects_span(ret : @source.TypeTree?, name : Span) -> Span {
+  guard ret is Some(t) else { return name }
+  match t.kind {
+    @source.TypeKind::Effectful(_, effs) =>
+      if effs.span.origin == @util.Origin::Real {
+        effs.span
+      } else {
+        name
+      }
+    _ => name
+  }
+}
+
+///|
 /// Checks a definition. Returns the effects that are not handled by the
 /// definition itself.
 fn Typer::synth_def(self : Typer, d : Def) -> TyRes[Unit] raise EffektError {
   self.focus = d.span
   match d.kind {
-    @source.DefKind::FunDef(id, _, _, _, _, _, body) => {
+    @source.DefKind::FunDef(id, _, _, _, _, ret, body) => {
       let sym = self.symbol_of_def(id)
       let function_capture = self.lookup_capture(sym)
       // Provide the capture variable to the unification scope, so that it is
@@ -1639,6 +1738,18 @@ fn Typer::synth_def(self : Typer, d : Def) -> TyRes[Unit] raise EffektError {
               let res = self.binding_declared_capabilities(
                 d.uid,
                 capabilities,
+                {
+                  places: [],
+                  note: Some(
+                    declared_effects_note(
+                      id.name,
+                      self.main_syms.contains(sym),
+                      bound.effects,
+                      declared_effects_span(ret, id.span),
+                    ),
+                  ),
+                  span: id.span,
+                },
                 () => self.check_stmt(body, Some(ret_t)),
               )
               self.annotate_value(d.uid, res.tpe)
@@ -1662,10 +1773,28 @@ fn Typer::synth_def(self : Typer, d : Def) -> TyRes[Unit] raise EffektError {
               let unhandled = eff_diff(self.st.u.prune_effects(res.effs), bound)
               (unhandled, annotated)
             } else {
-              // All effects are handled by the function itself.
-              let (res, caps) = self.binding_all_capabilities(d.uid, () => {
-                self.check_stmt(body, None)
-              })
+              // All effects are handled by the function itself — except in
+              // `main`, which cannot have effects at all: it is checked as if
+              // it were declared with `Unit / {}`, so its scope binds no
+              // capabilities and is a boundary, and an effect it performs is
+              // reported where it is performed (upstream `Context.isMain`,
+              // `neg/main_effect`).
+              let (res, caps) = if self.main_syms.contains(sym) {
+                let frame : CapabilityFrame = {
+                  places: [],
+                  note: Some(declared_effects_note(id.name, true, [], id.span)),
+                  span: id.span,
+                }
+                let caps : Array[Sym] = []
+                let res = self.binding_capabilities(d.uid, caps, frame, () => {
+                  self.check_stmt(body, None)
+                })
+                (res, caps)
+              } else {
+                self.binding_all_capabilities(d.uid, () => {
+                  self.check_stmt(body, None)
+                })
+              }
               // The capabilities in `caps` were created (and keyed) by the
               // *pruned* effect type the body asked for, while `res.effs`
               // may still mention a unification variable that has been
@@ -1675,7 +1804,7 @@ fn Typer::synth_def(self : Typer, d : Def) -> TyRes[Unit] raise EffektError {
               // is never bound in the generated code.
               let effects = self.st.u.prune_effects(res.effs)
               let capabilities = canonical_order(effects.distinct().effects).map(e => {
-                  if caps.get(interface_key(e)) is Some(cap) {
+                  if self.capability_bound_for(caps, e) is Some(cap) {
                     cap
                   } else {
                     self.fresh_capability_for(

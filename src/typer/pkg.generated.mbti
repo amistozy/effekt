@@ -47,9 +47,15 @@ pub struct CallLike {
 
 pub(all) enum CapScope {
   GlobalCap
-  BindDeclared(Map[String, @symbols.Sym], CapScope)
-  BindSome(Map[String, @symbols.Sym], CapScope)
-  BindAll(Map[String, @symbols.Sym], CapScope)
+  BindDeclared(Array[@symbols.Sym], CapabilityFrame, CapScope)
+  BindSome(Array[@symbols.Sym], CapabilityFrame, CapScope)
+  BindAll(Array[@symbols.Sym], CapabilityFrame, CapScope)
+}
+
+pub(all) struct CapabilityFrame {
+  places : Array[@util.Span]
+  note : @util.Subdiagnostic?
+  span : @util.Span
 }
 
 pub struct CowMap[V] {
@@ -150,6 +156,7 @@ pub struct Typer {
   pending_matches : Array[PendingMatch]
   mut wf_aborted : Bool
   mut handler_result : HandlerResult?
+  mut main_syms : Array[@symbols.Sym]
 }
 pub fn Typer::Typer(@source.Context) -> Self
 pub fn Typer::bind_block(Self, @symbols.Sym, @symbols.BlockType) -> Unit
