@@ -56,15 +56,14 @@ re-sync, which re-bases it.
 
 ## Tests upstream passes that this port does not
 
-At the synced revision the corpus is 461 of 469 positive tests, 91 of 91
+At the synced revision the corpus is 462 of 469 positive tests, 91 of 91
 benchmarks, 10 of 10 case studies, 7 of 7 without optimizations and 251 of 261
 negative tests. The ones that do not pass belong to two language features the
 port has not ported yet:
 
 - **Effects over block types** (upstream `#1616`, `#1614`). An effect whose type
   argument is a block type, and the captures of that block, are not modelled:
-  `pos/capabilities/merge_unknown`, `pos/capabilities/layered_types` (it
-  compiles, and prints nothing), `pos/issue1211a`–`pos/issue1211c`,
+  `pos/capabilities/merge_unknown`, `pos/issue1211a`–`pos/issue1211c`,
   `pos/issue1622`, `stdlib/bytestream` (its `assert` overloads take a
   `?sourcePosition` of the new `Formatted` effect) and
   `neg/namer/capture_ambiguous_block_parameters`,

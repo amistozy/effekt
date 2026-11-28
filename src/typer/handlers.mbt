@@ -946,16 +946,17 @@ fn Typer::warn_about_handlers(
       // The suggestion is a help item of the warning, as upstream renders it.
       let msg = Message::warning(
         span,
-        "There are multiple handlers for effect \{effect_name(effects[i]).name}; this might not be intended.",
+        "There are multiple handlers for effect \{effects[i]}; this might not be intended.",
       ).help(
         "Maybe bind capabilities explicitly (e.g. `try { ... } with c: MyEffect { ... }`)?",
       )
       self.warning_message(msg)
     }
     if all_implicit && !eff_contains(used, effects[i]) {
+      // The effect, not just its interface: `Fail[Int]`, not `Fail`.
       self.warning(
         span,
-        "Handling effect \{effect_name(effects[i]).name}, which seems not to be used by the program.",
+        "Handling effect \{effects[i]}, which seems not to be used by the program.",
       )
     }
   }
