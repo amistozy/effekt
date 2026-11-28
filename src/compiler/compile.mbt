@@ -97,6 +97,13 @@ pub fn compile_file(
     for i, root in roots {
       loader.set_shown(root, shown_roots[i])
     }
+    // An include path reads in diagnostics the way it was given: upstream's
+    // include roots carry the path they were configured with
+    // (`IncludeRoot.shown`), so a module found through `-I .` is named
+    // `./examples/...` rather than by the absolute path it resolves to.
+    for p in opts.include_paths {
+      loader.set_shown(resolve_path(p), p)
+    }
     // The prelude is provided by the library, never by the input's directory.
     loader.set_prelude_roots(roots)
     guard (pipeline.parse)(source, ctx) is Some(parsed) else {

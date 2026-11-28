@@ -196,6 +196,7 @@ pub(all) struct Span {
   origin : Origin
 }
 pub fn Span::Span(Source, Int32, Int32) -> Self
+pub fn Span::at_start(Self) -> Self
 pub fn Span::empty_after(Self) -> Self
 pub fn Span::is_missing(Self) -> Bool
 pub fn Span::merge(Self, Self) -> Self

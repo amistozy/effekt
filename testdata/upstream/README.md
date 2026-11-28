@@ -39,14 +39,12 @@ The expected diagnostics of a negative test come either from its `.check` file
 the `// ERROR <text>` / `// WARN <text>` comments in the source — exactly the
 two sources upstream's `EffektTests.scala` uses. The port matches severity, line
 and wording, and `scripts/upstream.ps1 -Strict` compares the whole rendered
-diagnostics of every negative test with its `.check` file: 249 of the 252
-compared are identical. The three that differ only in rendering:
+diagnostics of every negative test with its `.check` file: 251 of the 252
+compared are identical. The one that differs only in rendering:
 
 | Test | Difference |
 |---|---|
-| `neg/defaults/ambiguous` | a candidate in another module shows the absolute path it was loaded from, not the path it was included by |
-| `neg/defaults/namespace` | the error is reported at the name (`1:11`) instead of the definition (`1:1`) |
-| `neg/overloading/implicit_value_shadows_function` | "Cannot typecheck call to fmt. Does a function/method with that name exist?" where upstream explains that `fmt` is a value of type `Int` |
+| `neg/overloading/implicit_value_shadows_function` | "Cannot typecheck call to fmt. Does a function/method with that name exist?" where upstream explains that `fmt` is a value of type `Int`; upstream finds the value as a call candidate and fails while unboxing it (`Annotations.UnboxParent` naming it), this port finds no candidate at all |
 
 Run them with `powershell -File scripts/upstream.ps1` (add `-Filter <substring>`
 to run a subset). The script keeps a baseline that can only grow, apart from a

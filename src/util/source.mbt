@@ -212,6 +212,14 @@ pub fn Span::empty_after(self : Span) -> Span {
 }
 
 ///|
+/// A zero-width span at the start of this one: a diagnostic that points at where
+/// a construct begins rather than at its extent, which underlines its first
+/// character (upstream's focus is a point there too).
+pub fn Span::at_start(self : Span) -> Span {
+  { source: self.source, start: self.start, end: self.start, origin: Real, }
+}
+
+///|
 /// A synthetic copy of this span (same region, different origin).
 pub fn Span::synthesized(self : Span) -> Span {
   {

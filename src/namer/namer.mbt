@@ -769,8 +769,10 @@ fn Namer::preresolve(self : Namer, d : Def) -> Unit raise EffektError {
     @source.NamespaceDef(id, definitions) => {
       self.require_toplevel("Namespace", d.span)
       if id.name == "default" {
+        // Upstream reports this at the definition, whose span is a point: the
+        // carets underline the `namespace` keyword, not the name.
         self.context.error(
-          id.span,
+          d.span.at_start(),
           "A namespace cannot be called `default`: declare a default as `def default::...`.",
         )
       }

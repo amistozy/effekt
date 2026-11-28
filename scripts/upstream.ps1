@@ -51,7 +51,7 @@ $positiveBaseline = 466
 # whole rendered diagnostic of the tests that carry a `.check` file; the
 # baseline counts the ones whose full text is identical to upstream's.
 $negativeBaseline = 256
-$negativeStrictBaseline = 249
+$negativeStrictBaseline = 251
 # `examples/benchmarks` is the third positive suite upstream runs on the JS
 # backend. Every benchmark runs in *test mode* (no command-line argument, see
 # `benchmarks/runner.effekt`): it computes a small result and prints it, which
@@ -139,9 +139,11 @@ $worker = {
     # The compiler runs from the corpus root with the path *relative* to it, as
     # upstream does: `sourcePosition` embeds the path it is given, and the
     # recorded `.check` files contain the upstream layout (`examples/pos/...`).
+    # The include root is `.` for the same reason: a candidate in another module
+    # is recorded as `./examples/pos/...`, i.e. root plus module path.
     $batch = "@echo off`r`n" +
       "cd /d `"$corpus`"`r`n" +
-      "node `"$cli`" --lib `"$libDir`" -I `"$corpus`" -o `"$jsOut`"$runArg$optArg `"$relFile`" 1> `"$stdoutFile`" 2> `"$stderrFile`"`r`n" +
+      "node `"$cli`" --lib `"$libDir`" -I . -o `"$jsOut`"$runArg$optArg `"$relFile`" 1> `"$stdoutFile`" 2> `"$stderrFile`"`r`n" +
       "> `"$codeFile`" echo %ERRORLEVEL%`r`n"
     [IO.File]::WriteAllText($batchFile, $batch)
     # `-WindowStyle Hidden` keeps the hundreds of per-test console windows from
