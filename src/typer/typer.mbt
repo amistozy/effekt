@@ -686,50 +686,6 @@ fn Typer::types_compatible(
 }
 
 ///|
-/// Upstream `BindSome.tryLexicalCapabilityFor` (PR #1194): a capability can be
-/// requested while a type argument of the effect is still an unsolved
-/// unification variable (`do emit(Nil())` performs `emit[List[?T]]` although
-/// the declaration says `emit[List[A]]`). If exactly one capability in scope
-/// has the same type constructor and its arguments unify with the requested
-/// ones, use it and commit the constraints so the effect becomes concrete.
-fn Typer::lexical_capability(
-  self : Typer,
-  tpe : BlockType,
-) -> Sym? raise EffektError {
-  let target = self.st.u.prune_block(tpe)
-  let (ctor, args) = match target {
-    @symbols.BlockType::InterfaceType(c, a) => (c, a)
-    _ => return None
-  }
-  guard !self.unknowns_block(target).is_empty() else { return None }
-  let compatible : Array[Sym] = []
-  for cap in self.st.cap_scope.all_capabilities() {
-    if capability_type(cap) is Some(cap_tpe) &&
-      self.st.u.prune_block(cap_tpe)
-      is @symbols.BlockType::InterfaceType(c2, args2) &&
-      ctor == c2 &&
-      args.length() == args2.length() &&
-      args.zip(args2).all(p => self.types_compatible(p.0, p.1)) {
-      compatible.push(cap)
-    }
-  }
-  guard !compatible.is_empty() else { return None }
-  // Several capabilities of the same effect may be in scope at once (a handler
-  // inside a block that allocates its own). That is not an ambiguity as long as
-  // they all have the same interface type: any of them solves the effect's
-  // arguments. `examples/pos/issue813` needs this — the `with Go[String]`
-  // handler's capability and the one of the enclosing block are both in scope.
-  let first = self.st.u.prune_block(capability_type(compatible[0]).unwrap())
-  for cap in compatible[1:] {
-    let tpe = self.st.u.prune_block(capability_type(cap).unwrap())
-    guard interface_type_equal(first, tpe) else { return None }
-  }
-  let cap = compatible[0]
-  self.unify_capability_interface(target, cap)
-  Some(cap)
-}
-
-///|
 /// Unifies the interface arguments of an effect with those of the capability
 /// bound for it (upstream `C.requireSubtype`): `do Go()` performs `Go[?T]`, and
 /// the capability in scope is `Go[String]`, which solves `?T` before the effect
@@ -760,44 +716,90 @@ fn Typer::unify_capability_interface(
 }
 
 ///|
+/// Whether the capability `cap` can be the one an effect of type `target`
+/// performs (upstream `Context.tryCapability`): the interfaces have to match and
+/// their type arguments have to unify. Nothing is recorded — the caller commits
+/// the unification of the capability it picked.
+fn Typer::capability_fits(self : Typer, target : BlockType, cap : Sym) -> Bool {
+  guard target is @symbols.BlockType::InterfaceType(ctor, args) else {
+    return false
+  }
+  guard capability_type(cap) is Some(cap_tpe) else { return false }
+  guard self.st.u.prune_block(cap_tpe)
+    is @symbols.BlockType::InterfaceType(cap_ctor, cap_args) &&
+    ctor == cap_ctor &&
+    args.length() == cap_args.length() else {
+    return false
+  }
+  args.zip(cap_args).all(p => self.types_compatible(p.0, p.1))
+}
+
+///|
+/// The capability an effect of type `tpe` resolves to.
+///
+/// Capabilities are found like overloads (upstream `CapabilityScope`): from the
+/// innermost scope outwards, the first scope with capabilities of the effect's
+/// interface that *fit* wins, and exactly one may fit there. Trying a capability
+/// is undone; only the winner is unified for real, which is what solves type
+/// arguments an effect may still have — `result { action(candidate) }` binds
+/// `Exception[?E]`, and the block's body then performs `Exception[E]`.
 fn Typer::capability_for(
   self : Typer,
   tpe : BlockType,
   span : Span,
 ) -> Sym raise EffektError {
   let target = self.st.u.prune_block(tpe)
-  // The effect may still contain an unsolved type argument (`do emit(Nil())`
-  // performs `emit[List[?T]]`). A capability in scope whose interface is the
-  // same and whose arguments unify solves it — upstream's
-  // `BindSome.tryLexicalCapabilityFor`. This has to happen *before* the plain
-  // lookup, because a `BindAll` frame further out would otherwise hand out a
-  // fresh capability for the still-open effect, which can never be made
-  // concrete.
-  if !self.unknowns_block(target).is_empty() {
-    if self.lexical_capability(target) is Some(cap) {
-      // Upstream `Context.capabilityFor` checks concreteness at the request
-      // site and hints at the concrete interfaces of the same effect that
-      // are in scope (`relevantInScopeFor`).
+  // An effect that is not an interface type (a function type used as one) has
+  // no handler.
+  guard target is @symbols.BlockType::InterfaceType(ctor, _) else {
+    self.abort(span, "Effect \{tpe} is not allowed in this context.")
+  }
+  let frames = self.st.cap_scope.reached()
+  let mut last_candidates : Array[Sym] = []
+  for frame in frames {
+    let candidates = frame.candidates_for(ctor)
+    last_candidates = candidates
+    if candidates.is_empty() {
+      continue
+    }
+    let fits = candidates.filter(cap => self.capability_fits(target, cap))
+    if fits.length() == 1 {
+      // Committing is what solves the type arguments of the effect.
+      self.unify_capability_interface(target, fits[0])
       self.assert_concrete_effect(self.st.u.prune_block(target), span)
-      return cap
+      return fits[0]
+    }
+    if fits.length() > 1 {
+      // Two capabilities of one interface in one scope: which one is meant is
+      // decided by its type arguments, so several that fit are ambiguous.
+      let mut msg = Message::error(span, "Ambiguous effect \{target}.")
+      msg = msg.details([
+        "There are multiple handlers in scope, which all could handle it:",
+      ])
+      msg = msg.candidates(fits.map(cap => self.candidate_of(cap, [])))
+      self.abort_message(msg)
     }
   }
-  let cap = match self.st.cap_scope.capability_for(target) {
-    Some(cap) => cap
-    None =>
-      // Otherwise the capability may have been created while a type
-      // argument was still unsolved; compare the substituted types.
-      match
-        self.st.cap_scope.capability_for_matching(target, t => {
-          self.st.u.prune_block(t)
-        }) {
-        Some(cap) => cap
-        None =>
-          self.abort(span, "Effect \{tpe} is not allowed in this context.")
+  // No scope has a capability that fits. The scope of an unannotated function
+  // hands out a fresh one; otherwise the effect is not handled here.
+  if frames.last() is Some(CapScope::BindAll(_, _)) {
+    match self.st.cap_scope.capability_for(target) {
+      Some(cap) => {
+        self.assert_concrete_effect(self.st.u.prune_block(target), span)
+        return cap
       }
+      None => ()
+    }
   }
-  self.assert_concrete_effect(self.st.u.prune_block(target), span)
-  cap
+  // The only capability that was tried is unified for real, so that the reason
+  // it does not fit is reported (upstream `capabilityFor`, `Failed` with one
+  // candidate).
+  if last_candidates.length() == 1 {
+    let cap = last_candidates[0]
+    self.unify_capability_interface(target, cap)
+    return cap
+  }
+  self.abort(span, "Effect \{tpe} is not allowed in this context.")
 }
 
 ///|
@@ -863,6 +865,7 @@ fn Typer::bind_capabilities(
   uid : Int32,
   caps : Array[Sym],
 ) -> Unit raise EffektError {
+  let types : Array[BlockType] = []
   for cap in caps {
     // A capability handed out by `CapScope::capability_for` has never been
     // registered in the typing context (the scope cannot reach it); take the
@@ -870,17 +873,47 @@ fn Typer::bind_capabilities(
     match capability_type(cap) {
       Some(t) => {
         self.bind_block(cap, t)
-        // upstream reports at the current focus (C.currentRange); a capability
-        // that is bound outside of any tree falls back to its declaration
-        let span = if self.focus.is_missing() { cap.decl() } else { self.focus }
-        self.assert_concrete_effect(t, span)
+        types.push(self.st.u.prune_block(t))
       }
       None => self.panic("Capability type needs to be known.")
     }
   }
+  // Upstream checks concreteness in `InferredEffects.canonical`
+  // (`assertOrderable`): an interface that occurs more than once in the set is
+  // ordered by its type arguments, so those have to be known. A single
+  // interface may stay open — binding it is what *makes* its arguments known
+  // later (`result { action(candidate) }` infers `E` from the block's body).
+  let span = if self.focus.is_missing() {
+    caps.get(0).map(c => c.decl()).unwrap_or(self.focus)
+  } else {
+    self.focus
+  }
+  self.assert_orderable(types, span)
   self.st.ann = {
     ..self.st.ann,
     bound_caps: self.st.ann.bound_caps.insert(uid, caps),
+  }
+}
+
+///|
+/// Fails when an interface occurs more than once among `effs` and its type
+/// arguments are not concrete (upstream `assertOrderable`).
+fn Typer::assert_orderable(
+  self : Typer,
+  effs : ArrayView[BlockType],
+  span : Span,
+) -> Unit raise EffektError {
+  let seen : Map[Int32, Int32] = Map([])
+  for eff in effs {
+    if eff is @symbols.BlockType::InterfaceType(c, _) {
+      seen.set(c.uid(), seen.get(c.uid()).unwrap_or(0) + 1)
+    }
+  }
+  for eff in effs {
+    if eff is @symbols.BlockType::InterfaceType(c, _) &&
+      seen.get(c.uid()).unwrap_or(0) > 1 {
+      self.assert_concrete_effect(eff, span)
+    }
   }
 }
 

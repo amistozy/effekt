@@ -203,22 +203,20 @@ fn Typer::check_call_to(
     effs = eff_union(effs, res.effs)
   }
 
-  // (5) check block arguments; the capture of the block argument flows into
-  // the instantiated capture parameter.
+  // (5) check block arguments, in the order they are written; the capture of
+  // each block argument flows into the instantiated capture parameter.
   //
-  // Upstream checks the block arguments whose expected type carries an effect
-  // with type arguments *last*: capabilities can only be bound for fully known
-  // effects, and the other arguments are what solves the type arguments — in
-  // `for[A] { emit[A] } { (c: Char) => … }` the parameter annotation `Char`
-  // makes the effect of the first argument `emit[Char]` concrete.
+  // This used to check the arguments whose expected type carries an effect with
+  // type arguments *last*, because capabilities could only be bound for fully
+  // known effects. Upstream dropped that order when capabilities became ordinary
+  // overloads solved by unification (`#1615`): an effect may stay open while the
+  // body is checked, so the written order is the one that solves the most — in
+  // `for{ hex{body} }{ v => v.toInt }` the first argument's `emit[Byte]` is what
+  // makes `v` a `Byte`.
   //
-  // Only the *explicit* block parameters are ordered here; the implicit ones
+  // Only the *explicit* block parameters are checked here; the implicit ones
   // are generated below.
-  let (without_effects, with_effects) = block_argument_order(
-    inst.bparams[0:bargs.length()].to_owned(),
-  )
-  let order = without_effects + with_effects
-  for i in order {
+  for i in 0..<bargs.length() {
     let capt = capt_args[i]
     self.flows_into(capt, callsite, span)
     let res = self.flowing_into(capt, () => {
@@ -353,36 +351,6 @@ fn Typer::check_call_to(
 }
 
 ///|
-/// The order in which block arguments have to be checked: the indices whose
-/// expected type carries an effect with type arguments go last (upstream
-/// `checkCallTo`). Their capabilities can only be bound once those type
-/// arguments are solved, and the earlier arguments are what solves them.
-fn block_argument_order(
-  bps : ArrayView[BlockType],
-) -> (Array[Int32], Array[Int32]) {
-  let without : Array[Int32] = []
-  let with_effects : Array[Int32] = []
-  for i in 0..<bps.length() {
-    let needs_concrete_effect = match bps[i] {
-      @symbols.BlockType::FunctionType(_, _, _, _, _, effs) =>
-        effs.effects.any(e => {
-          match e {
-            @symbols.BlockType::InterfaceType(_, args) => !args.is_empty()
-            _ => false
-          }
-        })
-      _ => false
-    }
-    if needs_concrete_effect {
-      with_effects.push(i)
-    } else {
-      without.push(i)
-    }
-  }
-  (without, with_effects)
-}
-
-///|
 /// `n` with its noun, pluralized the way upstream's `pluralized` does.
 fn pluralized(n : Int32, singular : String) -> String {
   if n == 1 {
@@ -490,7 +458,19 @@ fn Typer::try_candidates(
           successes.push((c, r, state, infos))
         }
       None => {
-        failures.push({ sym: c, error: err, muted, undecided: cut_off, })
+        // A candidate that recorded an error is *decided*: it does not fit. A
+        // search that hit its recursion limit on the way there concerns a block
+        // argument that was checked against a type parameter the rejected value
+        // arguments never solved, so it must not turn the candidate into an
+        // undecided one that blocks a sibling that does type check
+        // (`examples/stdlib/list/tails`: `Array::foreach`'s rejection still
+        // checks the block, whose `show` search hits the limit).
+        failures.push({
+          sym: c,
+          error: err,
+          muted,
+          undecided: cut_off && !failed,
+        })
         if alone {
           self.replay_infos(infos)
         }

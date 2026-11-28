@@ -216,9 +216,13 @@ pub fn emit(
 }
 
 ///|
-/// All term symbols exported by a module.
+/// All term symbols exported by a module: its bindings and its defaults, which
+/// are ordinary definitions of the core module (upstream `Transformer.transform`
+/// exports `mod.exports ++ mod.defaults`).
 fn exports_of(module : @symbols.Module) -> Array[Sym] {
-  @symbols.dedup_syms(module.exports.terms.values().to_array().flatten())
+  let exported = module.exports.terms.values().to_array().flatten()
+  let defaults = module.defaults.terms.values().to_array().flatten()
+  @symbols.dedup_syms(exported + defaults)
 }
 
 ///|

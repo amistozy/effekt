@@ -186,6 +186,7 @@ fn implicit_failure(
 priv struct ImplicitScope {
   scope : @symbols.Scope
   imports : @symbols.Bindings
+  defaults : @symbols.Bindings
 }
 
 ///|
@@ -199,6 +200,9 @@ fn Typer::implicit_scope(
         scope,
         imports: self.ctx
         .call_imports_of(call.uid)
+        .unwrap_or(@symbols.Bindings::empty()),
+        defaults: self.ctx
+        .call_defaults_of(call.uid)
         .unwrap_or(@symbols.Bindings::empty()),
       }
     None =>
@@ -231,7 +235,13 @@ fn Typer::implicit_var_term(
   name : String,
 ) -> Term raise EffektError {
   let scope = self.implicit_scope(call)
-  match @symbols.lookup_term_in_scope(scope.scope, scope.imports, name) {
+  match
+    @symbols.lookup_term_in_scope(
+      scope.scope,
+      scope.imports,
+      scope.defaults,
+      name,
+    ) {
     Some(sym) => self.var_term_for(sym, span.synthesized())
     None =>
       // Upstream's `Scope.lookupFirstTerm`: the failure is reported at the
@@ -251,6 +261,7 @@ fn Typer::source_position_term(
   let candidates = @symbols.lookup_functions_in_scope(
     scope.scope,
     scope.imports,
+    scope.defaults,
     "SourcePosition",
   )
   guard !candidates.is_empty() else { return None }
@@ -286,6 +297,7 @@ fn Typer::source_position_term(
   }
   self.ctx.assign_call_scope(call.uid, scope.scope)
   self.ctx.assign_call_imports(call.uid, scope.imports)
+  self.ctx.assign_call_defaults(call.uid, scope.defaults)
   Some(call)
 }
 
@@ -299,6 +311,10 @@ fn Typer::implicit_block_term(
   name : String,
   btpe : BlockType,
 ) -> Term raise EffektError {
+  // The declared type of the implicit may be a unification variable that the
+  // arguments of the call have solved since (`X::show[A] { ?show: A => String }`
+  // instantiates `?A := Int` while the receiver is checked).
+  let btpe = self.st.u.prune_block(btpe)
   match btpe {
     @symbols.BlockType::InterfaceType(_, _) =>
       self.implicit_var_term(call, span, name)
@@ -345,7 +361,12 @@ fn Typer::implicit_block_term(
       // left and the generated call fails — instead of silently using a function
       // of the same name from an outer scope.
       let candidates = @symbols.block_candidates(
-        @symbols.lookup_terms_in_scope(scope.scope, scope.imports, name),
+        @symbols.lookup_terms_in_scope(
+          scope.scope,
+          scope.imports,
+          scope.defaults,
+          name,
+        ),
       )
       let target = @source.IdRef(name, span)
       self.assign_symbol(
@@ -366,6 +387,7 @@ fn Typer::implicit_block_term(
       // `myShow` for a list) can be resolved the same way.
       self.ctx.assign_call_scope(callee.uid, scope.scope)
       self.ctx.assign_call_imports(callee.uid, scope.imports)
+      self.ctx.assign_call_defaults(callee.uid, scope.defaults)
       self.st.ann = {
         ..self.st.ann,
         implicit_calls: self.st.ann.implicit_calls.insert(callee.uid, true),

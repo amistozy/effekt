@@ -10,6 +10,11 @@ pub(all) struct Module {
   name : Name
   mut includes : Array[Module]
   mut exports : Bindings
+  /// The definitions this module declares under `default::`. They are not part
+  /// of its `exports`: importers get them in the *default* layer of their
+  /// scope, which is only consulted once neither their own definitions nor
+  /// their imports provide a name (upstream `Module.defaults`).
+  mut defaults : Bindings
   /// The source file this module was loaded from.
   source : Span
 }
@@ -36,6 +41,7 @@ pub fn Module::Module(path : String, source : Span) -> Module {
     name: Name::qualified(prefix, local),
     includes: [],
     exports: Bindings::empty(),
+    defaults: Bindings::empty(),
     source,
   }
 }

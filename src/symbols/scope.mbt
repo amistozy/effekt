@@ -351,20 +351,26 @@ fn Scope::lookup_functions(self : Scope, name : String) -> Array[Array[Sym]] {
 }
 
 ///|
-/// Looks `name` up in the scope chain, then in the module's imports.
+/// Looks `name` up in the scope chain, then in the module's imports, then in
+/// its defaults.
 ///
 /// An implicit argument is resolved like an ordinary reference, and those see
 /// the names opened from other modules (upstream's `Scoping` keeps the imports
-/// of a scope and searches both). The imports are not part of a `Scope`, so the
-/// caller passes them along.
+/// of a scope and searches both). The imports and the defaults are not part of
+/// a `Scope`, so the caller passes them along.
 pub fn lookup_term_in_scope(
   scope : Scope,
   imports : Bindings,
+  defaults : Bindings,
   name : String,
 ) -> Sym? raise EffektError {
   match scope.lookup_term_option([], name) {
     Some(sym) => Some(sym)
-    None => unique_term(imports.terms, name)
+    None =>
+      match unique_term(imports.terms, name) {
+        Some(sym) => Some(sym)
+        None => unique_term(defaults.terms, name)
+      }
   }
 }
 
@@ -504,41 +510,56 @@ fn Scope::any_term_named(
 }
 
 ///|
-/// All groups of callables bound to `name`, scope chain first, imports last.
+/// All groups of callables bound to `name`, scope chain first, then the imports,
+/// then the defaults. The defaults are a group of their own: a library `show`
+/// and the prelude's structural `default::show` never make each other ambiguous.
 pub fn lookup_functions_in_scope(
   scope : Scope,
   imports : Bindings,
+  defaults : Bindings,
   name : String,
 ) -> Array[Array[Sym]] {
-  let groups = scope.lookup_functions(name)
-  let imported = imports.terms
-    .get(name)
-    .unwrap_or([])
-    .filter(s => s.is_callable() && !s.is_operation())
-  if !imported.is_empty() {
-    groups + [imported]
-  } else {
-    groups
-  }
+  with_layers(scope.lookup_functions(name), imports, defaults, name, s => {
+    s.is_callable() && !s.is_operation()
+  })
 }
 
 ///|
-/// All groups of terms bound to `name`, whatever their kind, scope chain first
-/// and imports last (upstream `scope.lookupOverloaded(id, _ => true)`).
+/// The groups of the scope chain, the imports and the defaults: each layer is
+/// appended only when it binds `name`, and is a group of its own.
+fn with_layers(
+  groups : Array[Array[Sym]],
+  imports : Bindings,
+  defaults : Bindings,
+  name : String,
+  filter : (Sym) -> Bool,
+) -> Array[Array[Sym]] {
+  let imported = imports.terms.get(name).unwrap_or([]).filter(filter)
+  let declared = defaults.terms.get(name).unwrap_or([]).filter(filter)
+  let out = groups
+  if !imported.is_empty() {
+    out.push(imported)
+  }
+  if !declared.is_empty() {
+    out.push(declared)
+  }
+  out
+}
+
+///|
+/// All groups of terms bound to `name`, whatever their kind: the scope chain
+/// first, then the imports, then the defaults (upstream
+/// `scope.lookupOverloaded(id, _ => true)`).
 pub fn lookup_terms_in_scope(
   scope : Scope,
   imports : Bindings,
+  defaults : Bindings,
   name : String,
 ) -> Array[Array[Sym]] {
   let groups = all([], scope, b => b.terms.get(name).unwrap_or([])).filter(ns => {
     !ns.is_empty()
   })
-  let imported = imports.terms.get(name).unwrap_or([])
-  if !imported.is_empty() {
-    groups + [imported]
-  } else {
-    groups
-  }
+  with_layers(groups, imports, defaults, name, _ => true)
 }
 
 ///|
@@ -630,26 +651,53 @@ fn Scoping::current_terms_for(self : Scoping, name : String) -> Array[Sym] {
 }
 
 ///|
+/// Why binding `sym` in a scope that already binds `in_scope` is not allowed
+/// (upstream `Scoping.requireValueOrBlock`): a value and a block of the same
+/// name cannot be bound together. `None` means the binding is fine.
+pub fn value_or_block_clash(
+  name : String,
+  sym : Sym,
+  in_scope : Array[Sym],
+) -> String? {
+  match sym {
+    ValueParam(_) | ValBinder(_) | Hole(_) | Wildcard(_) | TmpValue(_) =>
+      if in_scope.any(s => s.is_block_symbol()) {
+        Some(
+          "Value \{name} has the same name as a block definition in the same scope, which is not allowed.",
+        )
+      } else {
+        None
+      }
+    _ =>
+      if in_scope.any(s => s.is_value_symbol()) {
+        Some(
+          "Block \{name} has the same name as a value definition in the same scope, which is not allowed.",
+        )
+      } else {
+        None
+      }
+  }
+}
+
+///|
+pub fn require_value_or_block(
+  name : String,
+  sym : Sym,
+  in_scope : Array[Sym],
+) -> Unit raise EffektError {
+  match value_or_block_clash(name, sym, in_scope) {
+    Some(msg) => raise EffektError::Fatal(msg)
+    None => ()
+  }
+}
+
+///|
 pub fn Scoping::define_term(
   self : Scoping,
   name : String,
   sym : Sym,
 ) -> Unit raise EffektError {
-  let in_scope = self.current_terms_for(name)
-  match sym {
-    ValueParam(_) | ValBinder(_) | Hole(_) | Wildcard(_) | TmpValue(_) =>
-      if in_scope.any(s => s.is_block_symbol()) {
-        raise EffektError::Fatal(
-          "Value \{name} has the same name as a block definition in the same scope, which is not allowed.",
-        )
-      }
-    _ =>
-      if in_scope.any(s => s.is_value_symbol()) {
-        raise EffektError::Fatal(
-          "Block \{name} has the same name as a value definition in the same scope, which is not allowed.",
-        )
-      }
-  }
+  require_value_or_block(name, sym, self.current_terms_for(name))
   self.scope.bindings().add_term(name, sym)
 }
 

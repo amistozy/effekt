@@ -40,6 +40,7 @@ pub fn resolve_module(
   let namer = Namer(context, mod, deps)
   namer.resolve_toplevel(module)
   mod.exports = namer.scoping.exports()
+  mod.defaults = namer.own_defaults
   { module: mod, tree: module, holes: namer.holes, }
 }
 
@@ -74,6 +75,14 @@ priv struct Namer {
   /// definition shadows an import of the same name instead of clashing with it,
   /// and a module does not re-export what it imports.
   imports : Bindings
+  /// The `default::` definitions visible in this module: its own and the ones
+  /// every module it imports contributes. They form a layer *below* the imports
+  /// (upstream `Scope.Global.defaults`): a reference only reaches them when
+  /// neither the scope chain nor the imports bind the name.
+  defaults : Bindings
+  /// The defaults this module *declares*, as opposed to the ones it sees. These
+  /// are what its importers get (upstream `Scoping.ownDefaults`).
+  own_defaults : Bindings
   /// The definitions we are currently inside, innermost last.
   /// (Upstream: `parentDefinitions`.)
   parent_definitions : Array[Def]
@@ -108,6 +117,8 @@ fn Namer::Namer(
     // they are found by every lookup but a definition of the same name shadows
     // them.
     imports: @symbols.root_bindings(),
+    defaults: Bindings::empty(),
+    own_defaults: Bindings::empty(),
     parent_definitions: [],
     hole_count: Map([]),
     holes: [],
@@ -197,13 +208,14 @@ fn[T] Namer::in_namespace_path(
 }
 
 ///|
-/// Records what a call site needs from the lexical environment: the scope chain
-/// and the imports. The type checker resolves name-based implicit arguments at
-/// that site, which is the one lookup that happens without an `IdRef`; both the
-/// scope and the imports are namer state.
+/// Records what a call site needs from the lexical environment: the scope chain,
+/// the imports and the defaults. The type checker resolves name-based implicit
+/// arguments at that site, which is the one lookup that happens without an
+/// `IdRef`; all three are namer state.
 fn Namer::record_call_site(self : Namer, uid : Int32) -> Unit {
   self.context.assign_call_scope(uid, self.scoping.scope)
   self.context.assign_call_imports(uid, self.imports)
+  self.context.assign_call_defaults(uid, self.defaults)
 }
 
 // ---------------------------------------------------------------------------
@@ -253,6 +265,15 @@ fn Namer::import_dependency(
       // implicit prelude include, so `import effekt` occurs twice).
       guard !self.imported.contains(path) else { return Some(included) }
       self.imported.push(path)
+      // The routes below bind `default::...` when the module's path starts with
+      // (or its name is) `default`, which is reserved for default definitions.
+      if included.name.path.get(0) == Some("default") ||
+        included.name.name == "default" {
+        self.context.warning(
+          span,
+          "Module `\{included.name.name}` is imported under `default`, which is reserved for default definitions.",
+        )
+      }
       let namespace = included.name.path + [included.name.name]
       // Fully qualified:
       //   include "foo/bar/baz" as foo::bar::baz
@@ -263,6 +284,10 @@ fn Namer::import_dependency(
       // Open it:
       //   import baz::*
       merge_bindings(self.imports, included.exports)
+      // Its defaults, by the same three routes, but into the default layer.
+      self.import_defaults_as(included.defaults, namespace)
+      self.import_defaults_as(included.defaults, [included.name.name])
+      self.import_defaults_as(included.defaults, [])
       Some(included)
     }
   }
@@ -286,6 +311,22 @@ fn Namer::import_as(
   path : ArrayView[String],
 ) -> Unit {
   let target = path.fold(init=self.imports, (ns, segment) => {
+    ns.namespace(segment)
+  })
+  merge_bindings(target, bindings)
+}
+
+///|
+/// Imports `bindings` under `path` into the default layer (upstream:
+/// `Scoping.importDefaultsAs`). The defaults of an imported module are reachable
+/// both by their qualified and by their bare names, so `colors::default::show`
+/// and `default::show` are the same definition.
+fn Namer::import_defaults_as(
+  self : Namer,
+  bindings : Bindings,
+  path : ArrayView[String],
+) -> Unit {
+  let target = path.fold(init=self.defaults, (ns, segment) => {
     ns.namespace(segment)
   })
   merge_bindings(target, bindings)
@@ -366,7 +407,8 @@ fn Namer::lookup_paths(
 }
 
 ///|
-/// Looks up a unique term in the scope chain, then in the imports.
+/// Looks up a unique term in the scope chain, then in the imports, then in the
+/// defaults.
 fn Namer::lookup_term(
   self : Namer,
   path : Array[String],
@@ -380,6 +422,12 @@ fn Namer::lookup_term(
       @symbols.unique_term(bindings.terms, name)
     })
     if imported is Some(sym) {
+      return Some(sym)
+    }
+    let declared = in_bindings(self.defaults, p, bindings => {
+      @symbols.unique_term(bindings.terms, name)
+    })
+    if declared is Some(sym) {
       return Some(sym)
     }
   }
@@ -427,8 +475,11 @@ fn Namer::lookup_capture(
 }
 
 ///|
-/// All symbols bound to `name` under `path`, one group per scope plus one for
-/// the imports (upstream: `Scoping.lookupOverloaded`).
+/// All symbols bound to `name` under `path`, one group per scope, then one for
+/// the imports and one for the defaults (upstream `Scoping.lookupOverloaded`).
+/// The groups are in decreasing priority: the type checker only falls through to
+/// the next one when no candidate of the current one type checks, which is what
+/// makes a default a fallback rather than an ordinary overload.
 fn Namer::lookup_overloaded_at(
   self : Namer,
   path : ArrayView[String],
@@ -439,9 +490,14 @@ fn Namer::lookup_overloaded_at(
   let imported = in_bindings(self.imports, path, bindings => {
     bindings.terms.get(name).map(syms => syms.filter(filter))
   })
-  match imported {
-    Some(group) => groups + [group]
-    None => groups
+  let declared = in_bindings(self.defaults, path, bindings => {
+    bindings.terms.get(name).map(syms => syms.filter(filter))
+  })
+  match (imported, declared) {
+    (Some(imported), Some(declared)) => groups + [imported, declared]
+    (Some(imported), None) => groups + [imported]
+    (None, Some(declared)) => groups + [declared]
+    (None, None) => groups
   }
 }
 
@@ -527,8 +583,28 @@ fn Namer::define_id(
   id : IdDef,
   sym : Sym,
 ) -> Unit raise EffektError {
+  self.define_id_at(id, sym, id.span)
+}
+
+///|
+/// `define_id`, with the span of the whole definition for the diagnostics that
+/// are about the definition and not about its name (upstream reports them at
+/// the current focus, which is the definition).
+fn Namer::define_id_at(
+  self : Namer,
+  id : IdDef,
+  sym : Sym,
+  at : Span,
+) -> Unit raise EffektError {
   self.context.assign_symbol(id.uid, sym)
   let is_type = sym.is_type_symbol()
+  if !is_type && id.path.get(0) == Some("default") {
+    // A definition under `default::` does not live in the module's bindings but
+    // in the default layer, under every suffix of its path: `default::Color::f`
+    // is reachable as `default::Color::f`, `Color::f`, `default::f` and `f`.
+    self.define_default(id, sym, at)
+    return
+  }
   for i in 0..<=id.path.length() {
     self.in_namespace_path(id.path[i:], () => {
       if is_type {
@@ -564,6 +640,39 @@ fn Namer::define_id(
 }
 
 ///|
+/// Declares a symbol as a default (upstream: `Scoping.defineDefault`): only at
+/// the top level of a module, and under every suffix of the path, so that the
+/// definition is also reachable without its module and without `default::`.
+fn Namer::define_default(
+  self : Namer,
+  id : IdDef,
+  sym : Sym,
+  at : Span,
+) -> Unit raise EffektError {
+  guard self.scoping.scope is @symbols.Scope::Global(_) else {
+    // Upstream aborts *at the definition* (`Context.abort` reports first, then
+    // throws), so the diagnostic has a position.
+    let msg = "A default must be declared at the top level of a module."
+    self.context.error(at, msg)
+    raise EffektError::Fatal(msg)
+  }
+  let in_scope = self.defaults.terms.get(id.name).unwrap_or([])
+  if @symbols.value_or_block_clash(id.name, sym, in_scope) is Some(msg) {
+    self.context.error(at, msg)
+    raise EffektError::Fatal(msg)
+  }
+  for i in 0..<=id.path.length() {
+    let suffix = id.path[i:]
+    suffix
+    .fold(init=self.defaults, (ns, segment) => ns.namespace(segment))
+    .add_term(id.name, sym)
+    suffix
+    .fold(init=self.own_defaults, (ns, segment) => ns.namespace(segment))
+    .add_term(id.name, sym)
+  }
+}
+
+///|
 /// Defines a symbol for a whole definition: the symbol is attached to the
 /// identifier *and* to the definition node, so later phases can look either up.
 fn Namer::define_def(
@@ -572,7 +681,17 @@ fn Namer::define_def(
   id : IdDef,
   sym : Sym,
 ) -> Unit raise EffektError {
-  self.define_id(id, sym)
+  if sym.is_type_symbol() &&
+    (id.name == "default" || id.path.get(0) == Some("default")) {
+    // `default` is reserved for default definitions; a type under it would be
+    // unreachable, since the layer only ever binds terms (upstream checks this
+    // in `define`).
+    self.context.error(
+      d.span,
+      "`default` is reserved for default definitions, so a type cannot be called or declared under it.",
+    )
+  }
+  self.define_id_at(id, sym, d.span)
   self.context.assign_symbol(d.uid, sym)
 }
 
@@ -654,6 +773,12 @@ fn Namer::preresolve(self : Namer, d : Def) -> Unit raise EffektError {
       self.require_not_toplevel("Mutable variable in a region", d.span)
     @source.NamespaceDef(id, definitions) => {
       self.require_toplevel("Namespace", d.span)
+      if id.name == "default" {
+        self.context.error(
+          id.span,
+          "A namespace cannot be called `default`: declare a default as `def default::...`.",
+        )
+      }
       self.in_namespace(id.name, () => {
         for inner in definitions {
           self.preresolve(inner)
@@ -1498,6 +1623,12 @@ fn Namer::resolve_block_param(
 
 ///|
 fn Namer::resolve_type_param(self : Namer, id : IdDef) -> Sym raise EffektError {
+  if id.name == "default" {
+    self.context.error(
+      id.span,
+      "`default` is reserved for default definitions, so a type cannot be called or declared under it.",
+    )
+  }
   let sym = @symbols.Sym::type_param(name_of_id(id), id.span)
   self.define_id(id, sym)
   sym

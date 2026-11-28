@@ -65,6 +65,10 @@ pub(all) struct Context {
   /// opened from other modules (upstream's `Scoping` consults both), and the
   /// imports only live in the namer's state.
   call_imports : Map[Int32, @symbols.Bindings]
+  /// The defaults visible at a call site: the `default::` definitions of the
+  /// module and of the modules it imports, which a name-based implicit argument
+  /// falls back to when neither the scope chain nor the imports bind its name.
+  call_defaults : Map[Int32, @symbols.Bindings]
   /// Symbols of extern definitions whose preferred body is an *Effekt* body
   /// (`extern def f() = js { ... }`), keyed by symbol uid.
   ///
@@ -102,6 +106,7 @@ pub fn Context::Context(config : Config) -> Context {
     unbox_parents: Map([]),
     call_scopes: Map([]),
     call_imports: Map([]),
+    call_defaults: Map([]),
     effekt_externs: Map([]),
     resolved_module: None,
     phase: None,
@@ -399,6 +404,23 @@ pub fn Context::call_imports_of(
   uid : Int32,
 ) -> @symbols.Bindings? {
   self.call_imports.get(uid)
+}
+
+///|
+pub fn Context::assign_call_defaults(
+  self : Context,
+  uid : Int32,
+  defaults : @symbols.Bindings,
+) -> Unit {
+  self.call_defaults.set(uid, defaults)
+}
+
+///|
+pub fn Context::call_defaults_of(
+  self : Context,
+  uid : Int32,
+) -> @symbols.Bindings? {
+  self.call_defaults.get(uid)
 }
 
 ///|

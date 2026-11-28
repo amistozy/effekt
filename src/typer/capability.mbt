@@ -44,51 +44,6 @@ pub(all) enum CapScope {
 }
 
 ///|
-/// All capabilities bound by the frames of this scope, innermost first.
-fn CapScope::all_capabilities(self : CapScope) -> Array[Sym] {
-  let out : Array[Sym] = []
-  let mut scope = self
-  while !scope.is_global() {
-    match scope {
-      GlobalCap => scope = GlobalCap
-      BindDeclared(caps, parent)
-      | BindSome(caps, parent)
-      | BindAll(caps, parent) => {
-        for _, cap in caps {
-          out.push(cap)
-        }
-        scope = parent
-      }
-    }
-  }
-  out
-}
-
-///|
-/// Looks up the capability for an effect by comparing the *substituted* types.
-///
-/// A capability can be created while one of the effect's type arguments is
-/// still an unsolved unification variable (e.g. `emit[?T]`); once that variable
-/// has been solved (to `emit[T]`) the capability still has to be found, so the
-/// comparison is done on `subst`-ed types rather than on the key the frame was
-/// created with.
-fn CapScope::capability_for_matching(
-  self : CapScope,
-  tpe : BlockType,
-  subst : (BlockType) -> BlockType,
-) -> Sym? {
-  let target = subst(tpe)
-  for cap in self.all_capabilities() {
-    if capability_type(cap) is Some(t) {
-      if interface_type_equal(subst(t), target) {
-        return Some(cap)
-      }
-    }
-  }
-  None
-}
-
-///|
 /// The capability an enclosing *handler* bound explicitly for `tpe` (a
 /// `BindSome` frame). `BindAll` and `BindDeclared` frames are skipped on
 /// purpose: `BindAll` hands out fresh capabilities on demand, and `BindDeclared`
@@ -108,6 +63,54 @@ fn CapScope::bound_capability_for(self : CapScope, tpe : BlockType) -> Sym? {
     BindDeclared(_, parent) => parent.bound_capability_for(tpe)
     BindAll(_caps, parent) => parent.bound_capability_for(tpe)
   }
+}
+
+///|
+/// The frames a capability lookup asks, innermost first, stopping at the
+/// outermost one that can answer (upstream `CapabilityScope.reached`): a
+/// `BindAll` frame — an unannotated function — is the last one, because it can
+/// always hand out a fresh capability, and a `BindDeclared` frame is a boundary
+/// like a `BindSome` one.
+fn CapScope::reached(self : CapScope) -> Array[CapScope] {
+  let out : Array[CapScope] = []
+  let mut scope = self
+  while true {
+    match scope {
+      GlobalCap => break
+      BindAll(_, _) => {
+        out.push(scope)
+        break
+      }
+      BindSome(_, parent) | BindDeclared(_, parent) => {
+        out.push(scope)
+        scope = parent
+      }
+    }
+  }
+  out
+}
+
+///|
+/// The capabilities this frame binds for an effect of the given interface,
+/// in the order they were bound.
+fn CapScope::candidates_for(self : CapScope, ctor : Sym) -> Array[Sym] {
+  let caps = match self {
+    GlobalCap => None
+    BindDeclared(caps, _) | BindSome(caps, _) | BindAll(caps, _) => Some(caps)
+  }
+  let out : Array[Sym] = []
+  match caps {
+    Some(caps) =>
+      for _, cap in caps {
+        if !out.contains(cap) &&
+          capability_type(cap) is Some(@symbols.BlockType::InterfaceType(c, _)) &&
+          c == ctor {
+          out.push(cap)
+        }
+      }
+    None => ()
+  }
+  out
 }
 
 ///|

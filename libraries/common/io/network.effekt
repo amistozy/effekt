@@ -51,7 +51,7 @@ extern type Address =
   llvm "%Pos"
 
 /// The text of the given `address`, such as `127.0.0.1` or `::1`.
-extern def toString(address: Address) at {}: String =
+extern def showBuiltin(address: Address) at {}: String =
   jsNode "${address}"
   llvm "ret %Pos ${address}"
 
@@ -59,7 +59,7 @@ extern def toString(address: Address) at {}: String =
 /// Raises the error of the resolver, such as `EAI_NONAME`, if it has none.
 def resolve(host: String): List[Address] / Exception[IOError] = {
   val resolution = internal::checkResult(internal::resolve(host))
-  val addresses = list::collect[Address] { internal::addresses(resolution) }
+  val addresses = list::collect { internal::addresses(resolution) }
   internal::release(resolution)
   addresses
 }
@@ -130,7 +130,7 @@ namespace internal {
 
   /// The addresses of a `resolution`, in order.
   def addresses(resolution: Int): Unit / emit[Address] = {
-    with val i = for[Int] { range(0, addressCount(resolution)) }
+    with val i = for { range(0, addressCount(resolution)) }
     do emit(addressAt(resolution, i))
   }
 
