@@ -39,8 +39,8 @@ The expected diagnostics of a negative test come either from its `.check` file
 the `// ERROR <text>` / `// WARN <text>` comments in the source — exactly the
 two sources upstream's `EffektTests.scala` uses. The port matches severity, line
 and wording, and `scripts/upstream.ps1 -Strict` compares the whole rendered
-diagnostics of every negative test with its `.check` file: 236 of the 244
-compared are identical. The eight that differ only in rendering:
+diagnostics of every negative test with its `.check` file: 237 of the 244
+compared are identical. The seven that differ only in rendering:
 
 | Test | Difference |
 |---|---|
@@ -48,7 +48,6 @@ compared are identical. The eight that differ only in rendering:
 | `neg/toplevel_effects`, `neg/capabilities/other_types_declared`, `neg/unhandled_under_handler` | one block of the diagnostic is missing (a note about where the effect is handled, and a blank line) |
 | `neg/defaults/ambiguous` | a candidate in another module shows the absolute path it was loaded from, not the path it was included by |
 | `neg/defaults/namespace` | the error is reported at the name (`1:11`) instead of the definition (`1:1`) |
-| `neg/typer/handler_clause_result` | a `note` where upstream has a `help` about `resume` |
 | `neg/overloading/implicit_value_shadows_function` | "Cannot typecheck call to fmt. Does a function/method with that name exist?" where upstream explains that `fmt` is a value of type `Int` |
 
 Run them with `powershell -File scripts/upstream.ps1` (add `-Filter <substring>`
@@ -57,24 +56,23 @@ re-sync, which re-bases it.
 
 ## Tests upstream passes that this port does not
 
-At the synced revision the corpus is 460 of 469 positive tests, 91 of 91
+At the synced revision the corpus is 461 of 469 positive tests, 91 of 91
 benchmarks, 10 of 10 case studies, 7 of 7 without optimizations and 251 of 261
 negative tests. The ones that do not pass belong to two language features the
 port has not ported yet:
 
-- **Effects over block types** (upstream `#1616`, `#1618`, `#1614`). An effect
-  whose type argument is a block type, and the captures of that block, are not
-  modelled: `pos/capabilities/merge_unknown`,
-  `pos/capabilities/layered_types` (it compiles, and prints nothing),
-  `pos/issue1211a`–`pos/issue1211c`, `pos/issue1129_order_a`,
+- **Effects over block types** (upstream `#1616`, `#1614`). An effect whose type
+  argument is a block type, and the captures of that block, are not modelled:
+  `pos/capabilities/merge_unknown`, `pos/capabilities/layered_types` (it
+  compiles, and prints nothing), `pos/issue1211a`–`pos/issue1211c`,
   `pos/issue1622`, `stdlib/bytestream` (its `assert` overloads take a
   `?sourcePosition` of the new `Formatted` effect) and
   `neg/namer/capture_ambiguous_block_parameters`,
   `neg/namer/capture_ambiguous_effects`. These were written against a typer that
-  compares effects up to binder renaming (#1614, ported), keeps existential type
-  parameters in the backtracked state (#1618, not ported) and keeps a block
-  type's captures with the block type instead of in a separate list (#1616, not
-  ported).
+  keeps a block type's captures with the block type instead of in a separate
+  list (#1616, not ported); they also compare effects up to binder renaming
+  (#1614, ported) and keep existential type parameters in the backtracked state
+  (#1618, ported).
 - **The diagnostics of a capability search** (upstream `#1615`, `#1620`).
   Upstream finds a capability by trying the ones in scope, innermost first, and
   committing the unification of the one that fits; the port now does the same,

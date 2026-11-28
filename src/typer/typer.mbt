@@ -45,6 +45,13 @@ pub(all) struct Annotations {
   impl_vargs : @hashmap.HashMap[Int32, Array[Term]]
   /// Implicit block arguments inserted at a call site.
   impl_bargs : @hashmap.HashMap[Int32, Array[Term]]
+  /// The existential type parameters a constructor pattern binds. Every
+  /// occurrence of the pattern binds its own fresh parameters, and an overload
+  /// candidate re-checks the pattern it contains, so this belongs to the
+  /// backtracked state: upstream #1618, where the parameters of the *last*
+  /// attempt survived instead of the ones of the chosen candidate, and `#1129`
+  /// reported a spurious escape.
+  tparams : @hashmap.HashMap[Int32, Array[Sym]]
   /// Symbols the type checker resolved while checking (an overloaded call id
   /// resolved to one candidate, an implicit argument's callee). They are part
   /// of the backtrackable state: a rolled-back overload candidate must not
@@ -67,6 +74,7 @@ pub fn Annotations::Annotations() -> Annotations {
     cap_args: @hashmap.HashMap::empty(),
     impl_vargs: @hashmap.HashMap::empty(),
     impl_bargs: @hashmap.HashMap::empty(),
+    tparams: @hashmap.HashMap::empty(),
     symbols: @hashmap.HashMap::empty(),
   }
 }
@@ -1368,6 +1376,9 @@ fn Typer::commit(self : Typer) -> Unit {
   for uid, args in self.st.ann.impl_bargs {
     self.ctx.assign_implicit_block_args(uid, args)
   }
+  for uid, params in self.st.ann.tparams {
+    self.ctx.assign_pattern_existentials(uid, params)
+  }
 }
 
 ///|
@@ -2441,8 +2452,14 @@ fn Typer::check_pattern_kind(
       }
       if !fresh_existentials.is_empty() {
         // The wellformedness pass scopes exactly these parameters over the
-        // clause body, so it has to know the fresh symbols.
-        self.ctx.assign_pattern_existentials(pattern.uid, fresh_existentials)
+        // clause body, so it has to know the fresh symbols. They are kept in
+        // the backtrackable annotations, not in the `Context`: a rolled-back
+        // overload candidate must not leave its own parameters behind
+        // (upstream #1618).
+        self.st.ann = {
+          ..self.st.ann,
+          tparams: self.st.ann.tparams.insert(pattern.uid, fresh_existentials),
+        }
       }
       let ctor_type = match sym.annotated_type() {
         Some(t) => t

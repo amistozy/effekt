@@ -34,6 +34,7 @@ pub(all) struct Annotations {
   cap_args : @hashmap.HashMap[Int32, Array[@symbols.Sym]]
   impl_vargs : @hashmap.HashMap[Int32, Array[@source.Term]]
   impl_bargs : @hashmap.HashMap[Int32, Array[@source.Term]]
+  tparams : @hashmap.HashMap[Int32, Array[@symbols.Sym]]
   symbols : @hashmap.HashMap[Int32, @symbols.Sym]
 }
 pub fn Annotations::Annotations() -> Self
