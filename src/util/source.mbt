@@ -478,7 +478,14 @@ pub fn markdown_program(text : String) -> String {
       printed.push("println(repl\{i}().show)")
     }
     // upstream's `main`, appended after the program (see `MarkdownSource`)
-    program = "\{program}\ndef main() = {\n\{printed.join("\n")}\n()\n}\n      "
+    program = (
+      $|\{program}
+      $|def main() = {
+      $|\{printed.join("\n")}
+      $|()
+      $|}
+      $|      
+    )
   }
   program
 }
