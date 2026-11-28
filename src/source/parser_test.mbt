@@ -58,9 +58,10 @@ fn render_messages(ctx : @source.Context) -> String {
 fn module_ok(src : String) -> @source.ModuleDecl raise {
   let (decl, messages) = parse_module(src)
   assert_eq(messages, "")
-  match decl {
-    Some(d) => d
-    None => abort("parse failed")
+  if decl is Some(d) {
+    d
+  } else {
+    abort("parse failed")
   }
 }
 
@@ -69,9 +70,10 @@ fn module_ok(src : String) -> @source.ModuleDecl raise {
 fn term_ok(src : String) -> @source.Term raise {
   let (term, messages) = parse_expr(src)
   assert_eq(messages, "")
-  match term {
-    Some(t) => t
-    None => abort("parse failed")
+  if term is Some(t) {
+    t
+  } else {
+    abort("parse failed")
   }
 }
 
@@ -570,9 +572,8 @@ test "parse term: multiplication binds tighter" {
   let t = term_ok("1 + 2 * 3")
   match t.kind {
     Call(_, _, vargs, _) =>
-      match vargs[0].value.kind {
-        Call(_, _, _, _) => abort("+ should not bind tighter than *")
-        _ => ()
+      if vargs[0].value.kind is Call(_, _, _, _) {
+        abort("+ should not bind tighter than *")
       }
     _ => abort("expected a call")
   }
@@ -801,18 +802,15 @@ fn check_spans(d : @source.ModuleDecl) -> Unit raise {
   for def in d.defs {
     assert_true(def.span.start <= def.span.end)
     assert_false(def.span.is_missing())
-    match def.kind {
-      FunDef(id, _, vparams, bparams, _, _, body) => {
-        assert_true(id.span.start <= id.span.end)
-        for p in vparams {
-          assert_true(p.id.span.start <= p.id.span.end)
-        }
-        for p in bparams {
-          assert_true(p.id.span.start <= p.id.span.end)
-        }
-        assert_true(body.span.start <= body.span.end)
+    if def.kind is FunDef(id, _, vparams, bparams, _, _, body) {
+      assert_true(id.span.start <= id.span.end)
+      for p in vparams {
+        assert_true(p.id.span.start <= p.id.span.end)
       }
-      _ => ()
+      for p in bparams {
+        assert_true(p.id.span.start <= p.id.span.end)
+      }
+      assert_true(body.span.start <= body.span.end)
     }
   }
 }
@@ -853,24 +851,24 @@ test "parse: the span of a term starts at the right token" {
 test "parser: the lines of a raw string are joined" {
   let (term, messages) = parse_expr("#|a\n#|b\n")
   assert_eq(messages, "")
-  let text = match term {
-    Some(t) =>
-      match t.kind {
-        @source.TermKind::Literal(@source.LString(s), _) => s
-        _ => "<not a string literal>"
-      }
-    None => "<no term>"
+  let text = if term is Some(t) {
+    match t.kind {
+      @source.TermKind::Literal(@source.LString(s), _) => s
+      _ => "<not a string literal>"
+    }
+  } else {
+    "<no term>"
   }
   assert_eq(text, "a\nb")
   let (term, messages) = parse_expr("#|a\r\n#|b\r\n")
   assert_eq(messages, "")
-  let text = match term {
-    Some(t) =>
-      match t.kind {
-        @source.TermKind::Literal(@source.LString(s), _) => s
-        _ => "<not a string literal>"
-      }
-    None => "<no term>"
+  let text = if term is Some(t) {
+    match t.kind {
+      @source.TermKind::Literal(@source.LString(s), _) => s
+      _ => "<not a string literal>"
+    }
+  } else {
+    "<no term>"
   }
   assert_eq(text, "a\r\nb")
 }

@@ -29,10 +29,7 @@ fn stmt_can_be_direct(s : Stmt) -> Bool {
     If(_, thn, els) => stmt_can_be_direct(thn) && stmt_can_be_direct(els)
     Match(_, _, clauses, default) =>
       clauses.all(clause => stmt_can_be_direct(clause.body.body)) &&
-      (match default {
-        Some(body) => stmt_can_be_direct(body)
-        None => true
-      })
+      (if default is Some(body) { stmt_can_be_direct(body) } else { true })
     Alloc(_, _, _, body) => stmt_can_be_direct(body)
     Var(_, _, _, body) => stmt_can_be_direct(body)
     Get(_, _, _, _, body) => stmt_can_be_direct(body)

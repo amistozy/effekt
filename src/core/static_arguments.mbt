@@ -134,12 +134,12 @@ fn StaticArguments::statics_of(
   self : StaticArguments,
   id : Sym,
 ) -> IsStatic raise EffektError {
-  match self.statics.get(id.uid()) {
-    Some(is_static) => is_static
-    None =>
-      raise EffektError::Internal(
-        "No static-argument analysis for \{id.name().name}.",
-      )
+  if self.statics.get(id.uid()) is Some(is_static) {
+    is_static
+  } else {
+    raise EffektError::Internal(
+      "No static-argument analysis for \{id.name().name}.",
+    )
   }
 }
 
@@ -148,12 +148,12 @@ fn StaticArguments::worker_of(
   self : StaticArguments,
   id : Sym,
 ) -> Block raise EffektError {
-  match self.workers.get(id.uid()) {
-    Some(worker) => worker
-    None =>
-      raise EffektError::Internal(
-        "No worker has been created for \{id.name().name}.",
-      )
+  if self.workers.get(id.uid()) is Some(worker) {
+    worker
+  } else {
+    raise EffektError::Internal(
+      "No worker has been created for \{id.name().name}.",
+    )
   }
 }
 

@@ -549,15 +549,17 @@ fn Lexer::number(self : Lexer) -> TokenKind {
     // Consume fractional part
     self.advance_while((curr, _) => curr.is_ascii_digit())
     let float_string = self.get_current_slice(0, 0)
-    match parse_double_lit(float_string) {
-      Some(d) => TFloat(d)
-      None => TError(InvalidDoubleFormat)
+    if parse_double_lit(float_string) is Some(d) {
+      TFloat(d)
+    } else {
+      TError(InvalidDoubleFormat)
     }
   } else {
     let integer_string = self.get_current_slice(0, 0)
-    match parse_int_lit(integer_string) {
-      Some(i) => TInteger(i)
-      None => TError(InvalidIntegerFormat)
+    if parse_int_lit(integer_string) is Some(i) {
+      TInteger(i)
+    } else {
+      TError(InvalidIntegerFormat)
     }
   }
 }
@@ -570,14 +572,16 @@ fn Lexer::byte(self : Lexer) -> TokenKind {
   self.advance_while((curr, _) => is_hex_digit(curr))
   let hex_string = self.get_current_slice(2, 0)
   if hex_string.length() == 2 {
-    match parse_byte_lit(hex_string) {
-      Some(b) => TByt(b)
-      None => TError(InvalidByteFormat)
+    if parse_byte_lit(hex_string) is Some(b) {
+      TByt(b)
+    } else {
+      TError(InvalidByteFormat)
     }
   } else if hex_string.length() == 8 {
-    match parse_hex_int_lit(hex_string) {
-      Some(i) => TInteger(i)
-      None => TError(InvalidByteFormat)
+    if parse_hex_int_lit(hex_string) is Some(i) {
+      TInteger(i)
+    } else {
+      TError(InvalidByteFormat)
     }
   } else {
     TError(InvalidByteFormat)

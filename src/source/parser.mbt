@@ -73,9 +73,10 @@ pub fn[T] Maybe::or_else(
   self : Maybe[T],
   other : () -> Maybe[T] raise EffektError,
 ) -> Maybe[T] raise EffektError {
-  match self.value {
-    Some(_) => self
-    None => other()
+  if self.value is Some(_) {
+    self
+  } else {
+    other()
   }
 }
 
@@ -514,9 +515,10 @@ fn Parser::saw_newline_last(self : Parser) -> Bool raise EffektError {
 /// The current position, i.e. the position *after* the previous token.
 /// (Lexer positions are inclusive, spans are half-open.)
 fn Parser::pos(self : Parser) -> Int32 {
-  match self.previous {
-    Some(t) => t.end + 1
-    None => 0
+  if self.previous is Some(t) {
+    t.end + 1
+  } else {
+    0
   }
 }
 
@@ -1078,14 +1080,14 @@ fn Parser::program(self : Parser) -> ModuleDecl raise EffektError {
         unused_info = Some(info)
       }
       let imports = self.many_while_kind(() => self.include_decl(), KImport)
-      let definitions = match unused_info {
-        Some(i) =>
-          if i.is_non_empty() {
-            self.toplevel_defs_with(i)
-          } else {
-            self.toplevel_defs()
-          }
-        None => self.toplevel_defs()
+      let definitions = if unused_info is Some(i) {
+        if i.is_non_empty() {
+          self.toplevel_defs_with(i)
+        } else {
+          self.toplevel_defs()
+        }
+      } else {
+        self.toplevel_defs()
       }
       if !self.peek(TEOF) {
         // NOTE: This means we expected EOF, but there's still some _stuff_ left over.
@@ -1248,89 +1250,86 @@ fn Parser::val_stmt(self : Parser, in_braces : Bool) -> Stmt raise EffektError {
       }
       id
     })
-    match simple.value {
-      Some(id) => {
-        let tpe = self.maybe_value_type_annotation()
-        self.consume(TAssign)
-        let binding = self.stmt()
-        let end_pos = self.pos()
-        let def = mk_def(
-          Span(self.source, start_pos, end_pos),
-          self.only_doc(info),
-          ValDef(id, tpe, binding),
-        )
-        self.semi()
-        let rest = self.stmts(in_braces)
-        mk_stmt(self.span(), StmtKind::DefStmt(def, rest))
-      }
-      None => {
-        self.consume(KVal)
-        let pattern = self.match_pattern()
-        let guards = self.many_while_kind(
-          () => {
-            self.consume(KAnd)
-            self.match_guard()
-          },
-          KAnd,
-        )
-        self.consume(TAssign)
-        match pattern.kind {
-          AnyPattern(id) if guards.is_empty() => {
-            let binding = self.stmt()
-            let end_pos = self.pos()
-            let def = mk_def(
-              Span(self.source, start_pos, end_pos),
-              self.only_doc(info),
-              ValDef(id, None, binding),
-            )
-            self.semi()
-            let rest = self.stmts(in_braces)
-            mk_stmt(self.span(), StmtKind::DefStmt(def, rest))
+    if simple.value is Some(id) {
+      let tpe = self.maybe_value_type_annotation()
+      self.consume(TAssign)
+      let binding = self.stmt()
+      let end_pos = self.pos()
+      let def = mk_def(
+        Span(self.source, start_pos, end_pos),
+        self.only_doc(info),
+        ValDef(id, tpe, binding),
+      )
+      self.semi()
+      let rest = self.stmts(in_braces)
+      mk_stmt(self.span(), StmtKind::DefStmt(def, rest))
+    } else {
+      self.consume(KVal)
+      let pattern = self.match_pattern()
+      let guards = self.many_while_kind(
+        () => {
+          self.consume(KAnd)
+          self.match_guard()
+        },
+        KAnd,
+      )
+      self.consume(TAssign)
+      match pattern.kind {
+        AnyPattern(id) if guards.is_empty() => {
+          let binding = self.stmt()
+          let end_pos = self.pos()
+          let def = mk_def(
+            Span(self.source, start_pos, end_pos),
+            self.only_doc(info),
+            ValDef(id, None, binding),
+          )
+          self.semi()
+          let rest = self.stmts(in_braces)
+          mk_stmt(self.span(), StmtKind::DefStmt(def, rest))
+        }
+        _ => {
+          // matches do not support doc comments, so we ignore `info`
+          //
+          // The binding is a *statement*, so it may be a block: it is bound
+          // to a fresh `__valArg` and the match scrutinises that variable
+          // (upstream `valStmt`), which evaluates the binding once, before
+          // the pattern is matched.
+          let binding = self.stmt()
+          let default : Stmt? = self.when(KElse, () => Some(self.stmt()), () => {
+            None
+          })
+          let end_pos = self.pos()
+          self.semi()
+          let body = self.stmts(in_braces)
+          let binding_span = binding.span.synthesized()
+          let name = IdDef("__valArg", binding_span)
+          let scrutinee = mk_term(
+            binding_span,
+            TermKind::Var(IdRef(name.name, binding_span)),
+          )
+          let clause : MatchClause = {
+            uid: fresh_uid(),
+            span: Span(self.source, pattern.span.start, binding.span.end),
+            pattern,
+            guards,
+            body,
           }
-          _ => {
-            // matches do not support doc comments, so we ignore `info`
-            //
-            // The binding is a *statement*, so it may be a block: it is bound
-            // to a fresh `__valArg` and the match scrutinises that variable
-            // (upstream `valStmt`), which evaluates the binding once, before
-            // the pattern is matched.
-            let binding = self.stmt()
-            let default : Stmt? = self.when(KElse, () => Some(self.stmt()), () => {
-              None
-            })
-            let end_pos = self.pos()
-            self.semi()
-            let body = self.stmts(in_braces)
-            let binding_span = binding.span.synthesized()
-            let name = IdDef("__valArg", binding_span)
-            let scrutinee = mk_term(
-              binding_span,
-              TermKind::Var(IdRef(name.name, binding_span)),
-            )
-            let clause : MatchClause = {
-              uid: fresh_uid(),
-              span: Span(self.source, pattern.span.start, binding.span.end),
-              pattern,
-              guards,
-              body,
-            }
-            let matching = mk_term(
-              Span(self.source, start_pos, end_pos),
-              TermKind::Match([scrutinee], [clause], default),
-            )
-            let definition = mk_def(
-              binding_span,
-              Info::empty(),
-              ValDef(name, None, binding),
-            )
-            mk_stmt(
-              self.span().synthesized(),
-              StmtKind::DefStmt(
-                definition,
-                mk_stmt(self.span().synthesized(), StmtKind::Return(matching)),
-              ),
-            )
-          }
+          let matching = mk_term(
+            Span(self.source, start_pos, end_pos),
+            TermKind::Match([scrutinee], [clause], default),
+          )
+          let definition = mk_def(
+            binding_span,
+            Info::empty(),
+            ValDef(name, None, binding),
+          )
+          mk_stmt(
+            self.span().synthesized(),
+            StmtKind::DefStmt(
+              definition,
+              mk_stmt(self.span().synthesized(), StmtKind::Return(matching)),
+            ),
+          )
         }
       }
     }
@@ -1346,9 +1345,10 @@ fn Parser::var_def(self : Parser, info : Info) -> Def raise EffektError {
   self.consume(TAssign)
   let body = self.stmt()
   let doc_info = self.only_doc(info)
-  match reg {
-    Some(r) => mk_def(self.span(), doc_info, RegDef(id, tpe, r, body))
-    None => mk_def(self.span(), doc_info, VarDef(id, tpe, body))
+  if reg is Some(r) {
+    mk_def(self.span(), doc_info, RegDef(id, tpe, r, body))
+  } else {
+    mk_def(self.span(), doc_info, VarDef(id, tpe, body))
   }
 }
 
@@ -1646,9 +1646,10 @@ fn Parser::extern_fun(self : Parser, info : Info) -> Def raise EffektError {
   let bodies = self.maybe_extern_bodies(() => self.expr(), () => {
     self.stmts(true)
   })
-  let captures = match captures.value {
-    Some(c) => c
-    None => self.default_capture(captures.span.synthesized())
+  let captures = if captures.value is Some(c) {
+    c
+  } else {
+    self.default_capture(captures.span.synthesized())
   }
   mk_def(
     self.span(),
@@ -2443,9 +2444,10 @@ fn Parser::match_guard(self : Parser) -> MatchGuard raise EffektError {
       () => Some(self.match_pattern()),
       () => None,
     )
-    match pattern {
-      Some(p) => mk_guard(self.span(), GuardKind::PatternGuard(e, p))
-      None => mk_guard(self.span(), GuardKind::BooleanGuard(e))
+    if pattern is Some(p) {
+      mk_guard(self.span(), GuardKind::PatternGuard(e, p))
+    } else {
+      mk_guard(self.span(), GuardKind::BooleanGuard(e))
     }
   })
 }
@@ -2613,9 +2615,10 @@ fn Parser::expr_outer(
     while true {
       let kind = self.peek_kind()
       if self.is_infix_op(kind) {
-        let precedence = match prev_op {
-          Some(op) => self.precedence.compare(op, kind)
-          None => RightBindsTighter
+        let precedence = if prev_op is Some(op) {
+          self.precedence.compare(op, kind)
+        } else {
+          RightBindsTighter
         }
         match precedence {
           LeftBindsTighter => break
@@ -3067,17 +3070,16 @@ fn Parser::template_string(
       }
       _ => {
         // s"a${x}b${y}" ~> s { do write("a"); do splice(x); do write("b"); do splice(y); return () }
-        let target = match splicer.value {
-          Some(id) => id
-          None => {
-            let synth_span = splicer.span.synthesized()
-            let end = self.position - 1
-            self.warn(
-              "String interpolation requires an explicit interpolator. For example: s\"...\"",
-              start, end,
-            )
-            IdRef("s", synth_span)
-          }
+        let target = if splicer.value is Some(id) {
+          id
+        } else {
+          let synth_span = splicer.span.synthesized()
+          let end = self.position - 1
+          self.warn(
+            "String interpolation requires an explicit interpolator. For example: s\"...\"",
+            start, end,
+          )
+          IdRef("s", synth_span)
         }
         let do_lits : Array[Term] = template.strings.map(s => {
           let sp = s.span.synthesized()
@@ -3283,9 +3285,10 @@ fn Parser::block_arg(self : Parser) -> Term raise EffektError {
       self.consume(TRBrace)
       v
     })
-    match simple.value {
-      Some(v) => v
-      None => self.function_arg()
+    if simple.value is Some(v) {
+      v
+    } else {
+      self.function_arg()
     }
   })
 }

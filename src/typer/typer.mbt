@@ -362,9 +362,10 @@ fn Typer::assign_symbol(self : Typer, uid : Int32, sym : Sym) -> Unit {
 /// The symbol of a tree node: the one the type checker resolved (local,
 /// backtrackable) or the one the namer bound.
 fn Typer::symbol_of_opt(self : Typer, uid : Int32) -> Sym? {
-  match self.st.ann.symbols.get(uid) {
-    Some(s) => Some(s)
-    None => self.ctx.symbol_of(uid)
+  if self.st.ann.symbols.get(uid) is Some(s) {
+    Some(s)
+  } else {
+    self.ctx.symbol_of(uid)
   }
 }
 
@@ -375,9 +376,10 @@ fn Typer::symbol_of(
   uid : Int32,
   what : String,
 ) -> Sym raise EffektError {
-  match self.symbol_of_opt(uid) {
-    Some(s) => s
-    None => self.panic("No symbol resolved for \{what} (uid \{uid})")
+  if self.symbol_of_opt(uid) is Some(s) {
+    s
+  } else {
+    self.panic("No symbol resolved for \{what} (uid \{uid})")
   }
 }
 
@@ -442,13 +444,12 @@ fn symbol_block_type(s : Sym) -> BlockType? {
 /// makes a definition without an explicit result type usable across modules:
 /// its inferred type was recorded by its own module's `commit`.
 fn Typer::lookup_first_value(self : Typer, s : Sym) -> ValueType? {
-  match self.st.vt.get(s.uid()) {
-    Some(t) => Some(t)
-    None =>
-      match symbol_value_type(s) {
-        Some(t) => Some(t)
-        None => self.ctx.value_type_of(s.uid())
-      }
+  if self.st.vt.get(s.uid()) is Some(t) {
+    Some(t)
+  } else if symbol_value_type(s) is Some(t) {
+    Some(t)
+  } else {
+    self.ctx.value_type_of(s.uid())
   }
 }
 
@@ -457,13 +458,13 @@ pub fn Typer::lookup_value(
   self : Typer,
   s : Sym,
 ) -> ValueType raise EffektError {
-  match self.lookup_first_value(s) {
-    Some(t) => t
-    None =>
-      self.abort(
-        s.decl(),
-        "Cannot find type for \{s.name().name} -- forward uses and recursive functions need annotated return types.",
-      )
+  if self.lookup_first_value(s) is Some(t) {
+    t
+  } else {
+    self.abort(
+      s.decl(),
+      "Cannot find type for \{s.name().name} -- forward uses and recursive functions need annotated return types.",
+    )
   }
 }
 
@@ -472,29 +473,23 @@ pub fn Typer::lookup_block(
   self : Typer,
   s : Sym,
 ) -> BlockType raise EffektError {
-  match self.st.bt.get(s.uid()) {
-    Some(t) => t
-    None =>
-      match symbol_block_type(s) {
-        Some(t) => t
-        None =>
-          match self.ctx.block_type_of(s.uid()) {
-            Some(t) => t
-            None =>
-              if s.name().name == "resume" {
-                // Upstream `lookupFunctionType`: `resume` has no type outside a
-                // `try … with`, most commonly because the object literal that
-                // contains it is not an operation clause.
-                self.abort_message(
-                  Message::error(self.focus, "Cannot find `resume`.").help(
-                    "Maybe you are trying to resume inside of an object literal and not as part of `try { ... } with ...`?",
-                  ),
-                )
-              } else {
-                self.abort(s.decl(), "Cannot find type for \{s.name().name}.")
-              }
-          }
-      }
+  if self.st.bt.get(s.uid()) is Some(t) {
+    t
+  } else if symbol_block_type(s) is Some(t) {
+    t
+  } else if self.ctx.block_type_of(s.uid()) is Some(t) {
+    t
+  } else if s.name().name == "resume" {
+    // Upstream `lookupFunctionType`: `resume` has no type outside a
+    // `try … with`, most commonly because the object literal that
+    // contains it is not an operation clause.
+    self.abort_message(
+      Message::error(self.focus, "Cannot find `resume`.").help(
+        "Maybe you are trying to resume inside of an object literal and not as part of `try { ... } with ...`?",
+      ),
+    )
+  } else {
+    self.abort(s.decl(), "Cannot find type for \{s.name().name}.")
   }
 }
 
@@ -512,34 +507,31 @@ fn Typer::lookup_function_type(
 
 ///|
 pub fn Typer::lookup_capture(self : Typer, s : Sym) -> Captures {
-  match self.st.ct.get(s.uid()) {
-    Some(c) => c
-    None =>
-      // A definition of another module was checked by its own `Typer`; its
-      // capture was committed to the context (upstream keeps the bindings of
-      // every module in one place). Without this fallback a callee from the
-      // standard library looks pure: `println` is an extern whose default
-      // capture is `{io}`, and every library function calling it stores that
-      // capture only in its own module's state.
-      match self.ctx.capture_of(s.uid()) {
-        Some(c) => c
-        None =>
-          match s {
-            @symbols.Sym::BlockParam(p) =>
-              @symbols.Captures::CaptureSetOf([p.capture])
-            @symbols.Sym::ExternResource(r) =>
-              @symbols.Captures::CaptureSetOf([r.capture])
-            @symbols.Sym::VarBinder(v) =>
-              @symbols.Captures::CaptureSetOf([v.capture])
-            // A reference binder's region is the *block symbol* that introduced
-            // the region (`Binding.Alloc` needs it), but the capture the type
-            // checker allocates into is that symbol's own capture parameter.
-            @symbols.Sym::RegBinder(r) => self.lookup_capture(r.region)
-            @symbols.Sym::ExternFunction(f) =>
-              @symbols.Captures::CaptureSetOf(f.capture)
-            _ => Captures::empty()
-          }
-      }
+  if self.st.ct.get(s.uid()) is Some(c) {
+    c
+    // A definition of another module was checked by its own `Typer`; its
+    // capture was committed to the context (upstream keeps the bindings of
+    // every module in one place). Without this fallback a callee from the
+    // standard library looks pure: `println` is an extern whose default
+    // capture is `{io}`, and every library function calling it stores that
+    // capture only in its own module's state.
+  } else if self.ctx.capture_of(s.uid()) is Some(c) {
+    c
+  } else {
+    match s {
+      @symbols.Sym::BlockParam(p) =>
+        @symbols.Captures::CaptureSetOf([p.capture])
+      @symbols.Sym::ExternResource(r) =>
+        @symbols.Captures::CaptureSetOf([r.capture])
+      @symbols.Sym::VarBinder(v) => @symbols.Captures::CaptureSetOf([v.capture])
+      // A reference binder's region is the *block symbol* that introduced
+      // the region (`Binding.Alloc` needs it), but the capture the type
+      // checker allocates into is that symbol's own capture parameter.
+      @symbols.Sym::RegBinder(r) => self.lookup_capture(r.region)
+      @symbols.Sym::ExternFunction(f) =>
+        @symbols.Captures::CaptureSetOf(f.capture)
+      _ => Captures::empty()
+    }
   }
 }
 
@@ -796,12 +788,9 @@ fn Typer::capability_for(
   // No scope has a capability that fits. The scope of an unannotated function
   // hands out a fresh one; otherwise the effect is not handled here.
   if frames.last() is Some(CapScope::BindAll(_, _)) {
-    match self.st.cap_scope.capability_for(target) {
-      Some(cap) => {
-        self.assert_concrete_effect(self.st.u.prune_block(target), span)
-        return cap
-      }
-      None => ()
+    if self.st.cap_scope.capability_for(target) is Some(cap) {
+      self.assert_concrete_effect(self.st.u.prune_block(target), span)
+      return cap
     }
   }
   // The only capability that was tried is unified for real, so that the reason
@@ -883,12 +872,11 @@ fn Typer::bind_capabilities(
     // A capability handed out by `CapScope::capability_for` has never been
     // registered in the typing context (the scope cannot reach it); take the
     // type from the symbol and register it.
-    match capability_type(cap) {
-      Some(t) => {
-        self.bind_block(cap, t)
-        types.push(self.st.u.prune_block(t))
-      }
-      None => self.panic("Capability type needs to be known.")
+    if capability_type(cap) is Some(t) {
+      self.bind_block(cap, t)
+      types.push(self.st.u.prune_block(t))
+    } else {
+      self.panic("Capability type needs to be known.")
     }
   }
   // Upstream checks concreteness in `InferredEffects.canonical`
@@ -1057,9 +1045,10 @@ priv enum SubregionCheck {
 /// The verdict for a diagnostic of the constraint solver: it rejected the bound,
 /// or there was nothing to reject.
 fn rejected_or_consistent(diagnostic : String?) -> SubregionCheck {
-  match diagnostic {
-    Some(msg) => Rejected(msg)
-    None => Consistent
+  if diagnostic is Some(msg) {
+    Rejected(msg)
+  } else {
+    Consistent
   }
 }
 
@@ -1477,9 +1466,10 @@ fn Typer::precheck_def(self : Typer, d : Def) -> Unit raise EffektError {
     @source.DefKind::FunDef(id, _, _, _, captures, _, _) => {
       let fun = self.symbol_of_def(id)
       // (1) fresh capture variable, or the annotated captures
-      let cap = match captures {
-        Some(cst) => self.resolve_captures(cst)
-        None => @symbols.Captures::CaptVar(self.fresh_capt_var("function"))
+      let cap = if captures is Some(cst) {
+        self.resolve_captures(cst)
+      } else {
+        @symbols.Captures::CaptVar(self.fresh_capt_var("function"))
       }
       self.bind_capture(fun, cap)
       // (2) store the annotated type
@@ -1489,9 +1479,10 @@ fn Typer::precheck_def(self : Typer, d : Def) -> Unit raise EffektError {
     }
     @source.DefKind::DefDef(id, captures, _, body) => {
       let obj = self.symbol_of_def(id)
-      let cap = match captures {
-        Some(cst) => self.resolve_captures(cst)
-        None => @symbols.Captures::CaptVar(self.fresh_capt_var("block"))
+      let cap = if captures is Some(cst) {
+        self.resolve_captures(cst)
+      } else {
+        @symbols.Captures::CaptVar(self.fresh_capt_var("block"))
       }
       match body.kind {
         @source.TermKind::New(implementation) => {
@@ -1504,23 +1495,22 @@ fn Typer::precheck_def(self : Typer, d : Def) -> Unit raise EffektError {
     }
     @source.DefKind::ExternDef(id, _, _, _, _, _, _) => {
       let fun = self.symbol_of_def(id)
-      match fun.annotated_type() {
-        Some(tpe) => {
-          self.bind_block(fun, tpe)
-          let capture = match fun {
-            @symbols.Sym::ExternFunction(f) => f.capture
-            _ => []
-          }
-          self.bind_capture(fun, @symbols.Captures::CaptureSetOf(capture))
-          if tpe is @symbols.BlockType::FunctionType(_, _, _, _, _, effs) &&
-            effs.distinct().non_empty() {
-            self.abort(
-              d.span,
-              "Unhandled control effects on extern defs not allowed",
-            )
-          }
+      if fun.annotated_type() is Some(tpe) {
+        self.bind_block(fun, tpe)
+        let capture = match fun {
+          @symbols.Sym::ExternFunction(f) => f.capture
+          _ => []
         }
-        None => self.abort(d.span, "Extern defs need a type annotation.")
+        self.bind_capture(fun, @symbols.Captures::CaptureSetOf(capture))
+        if tpe is @symbols.BlockType::FunctionType(_, _, _, _, _, effs) &&
+          effs.distinct().non_empty() {
+          self.abort(
+            d.span,
+            "Unhandled control effects on extern defs not allowed",
+          )
+        }
+      } else {
+        self.abort(d.span, "Extern defs need a type annotation.")
       }
     }
     @source.DefKind::ExternResource(id, _) => {
@@ -1531,10 +1521,10 @@ fn Typer::precheck_def(self : Typer, d : Def) -> Unit raise EffektError {
     @source.DefKind::InterfaceDef(_, _, ops) =>
       for op in ops {
         let sym = self.symbol_of_def(op.id)
-        match sym.annotated_type() {
-          Some(tpe) => self.bind_block(sym, tpe)
-          None =>
-            self.abort(op.span, "Cannot find type for operation \{op.id.name}.")
+        if sym.annotated_type() is Some(tpe) {
+          self.bind_block(sym, tpe)
+        } else {
+          self.abort(op.span, "Cannot find type for operation \{op.id.name}.")
         }
         // Bidirectional effects that mention the same effect recursively are
         // not (yet) supported.
@@ -1555,10 +1545,10 @@ fn Typer::precheck_def(self : Typer, d : Def) -> Unit raise EffektError {
     @source.DefKind::DataDef(_, _, ctors) =>
       for c in ctors {
         let sym = self.symbol_of_def(c.id)
-        match sym.annotated_type() {
-          Some(tpe) => self.bind_block(sym, tpe)
-          None =>
-            self.abort(c.span, "Cannot find constructor type for \{c.id.name}.")
+        if sym.annotated_type() is Some(tpe) {
+          self.bind_block(sym, tpe)
+        } else {
+          self.abort(c.span, "Cannot find constructor type for \{c.id.name}.")
         }
         self.bind_capture(sym, Captures::empty())
       }
@@ -1604,133 +1594,123 @@ fn Typer::synth_def(self : Typer, d : Def) -> TyRes[Unit] raise EffektError {
       }
       let (unhandled, result) = self.with_unification_scope(capt_vars, () => {
         let view = sym.as_callable()
-        match view {
-          None => self.abort(d.span, "Expected a function symbol.")
-          Some(v) => {
-            for vp in v.vparams {
-              if self.lookup_first_value(vp) is Some(t) {
-                self.bind_value(vp, t)
-              }
+        if view is Some(v) {
+          for vp in v.vparams {
+            if self.lookup_first_value(vp) is Some(t) {
+              self.bind_value(vp, t)
             }
-            for bp in v.bparams {
-              if symbol_block_type(bp) is Some(t) {
-                self.bind_block(bp, t)
-              }
-            }
-            let inferred = @symbols.Captures::CaptVar(
-              self.fresh_capt_var("function"),
-            )
-            self.flowing_into(inferred, () => {
-              match sym.annotated_type() {
-                Some(annotated) => {
-                  // Upstream `Typer.synthDef`: `val bound = annotated.effects`
-                  // — *only* the effects the function declares. The effects
-                  // of a block parameter are not bound by the function that
-                  // takes it: whoever calls the block provides the capability,
-                  // and an effect the body performs without declaring it has
-                  // to be handled inside the body (otherwise the effect would
-                  // escape). Folding the parameter effects in here used to add
-                  // capability parameters that the call sites never passed,
-                  // so the generated JavaScript was one argument short.
-                  let (cps, bound, ret_t) = match annotated {
-                    @symbols.BlockType::FunctionType(_, capts, _, _, ret, effs) =>
-                      (capture_params_of(capts), effs, ret)
-                    _ => ([], Effects::empty(), t_unit())
-                  }
-                  let capabilities = canonical_order(bound.distinct().effects).map(e => {
-                      self.fresh_capability_for(
-                        e,
-                        Sym::capture_param(effect_name(e)),
-                      )
-                    },
-                  )
-                  // Only the declared effects are bound as capabilities. A
-                  // result annotation without a `/ ...` clause is parsed as
-                  // `T / {}` (upstream `Parser.effectful` "pretends the effect
-                  // set is empty", and `src/source` does the same), so it binds
-                  // no capabilities and every effect of the body escapes the
-                  // definition -- including the effects of *nested* definitions,
-                  // which is what makes an unannotated effect of a local `def`
-                  // visible to an enclosing handler (see the `stop` and `fail`
-                  // loops of the standard library).
-                  let res = self.binding_declared_capabilities(
-                    d.uid,
-                    capabilities,
-                    () => self.check_stmt(body, Some(ret_t)),
-                  )
-                  self.annotate_value(d.uid, res.tpe)
-                  self.annotate_effects(d.uid, res.effs)
-                  let filter = cps + capabilities.map(capture_of_capability)
-                  self.flows_into_without(
-                    inferred,
-                    function_capture,
-                    filter,
-                    d.span,
-                  )
-                  self.annotate_capture(d.uid, function_capture)
-                  // The inferred effects can still mention unification
-                  // variables (instantiating the declared effect `Exception[E]`
-                  // of a call gives `Exception[?E]`); prune before comparing,
-                  // otherwise the declared effect is never recognised.
-                  // Everything the body performs beyond the declared effects is
-                  // *not* handled by this definition: it escapes and is
-                  // attributed to the enclosing statement (upstream:
-                  // `Result(annotated, effs -- bound)`).
-                  let unhandled = eff_diff(
-                    self.st.u.prune_effects(res.effs),
-                    bound,
-                  )
-                  (unhandled, annotated)
-                }
-                None => {
-                  // All effects are handled by the function itself.
-                  let (res, caps) = self.binding_all_capabilities(d.uid, () => {
-                    self.check_stmt(body, None)
-                  })
-                  // The capabilities in `caps` were created (and keyed) by the
-                  // *pruned* effect type the body asked for, while `res.effs`
-                  // may still mention a unification variable that has been
-                  // solved since. Prune before matching: otherwise the lookup
-                  // misses, a second capability is created for the definition,
-                  // and the body keeps referring to the first one — which then
-                  // is never bound in the generated code.
-                  let effects = self.st.u.prune_effects(res.effs)
-                  let capabilities = canonical_order(effects.distinct().effects).map(e => {
-                      match caps.get(interface_key(e)) {
-                        Some(cap) => cap
-                        None =>
-                          self.fresh_capability_for(
-                            e,
-                            Sym::capture_param(effect_name(e)),
-                          )
-                      }
-                    },
-                  )
-                  self.bind_capabilities(d.uid, capabilities)
-                  self.annotate_value(d.uid, res.tpe)
-                  self.annotate_effects(d.uid, effects)
-                  let filter = match view {
-                    Some(v) => v.bparams.map(capture_of_capability)
-                    None => []
-                  }
-                  self.flows_into_without(
-                    inferred,
-                    function_capture,
-                    filter + capabilities.map(capture_of_capability),
-                    d.span,
-                  )
-                  self.annotate_capture(d.uid, function_capture)
-                  let fun_type = self.user_function_type(
-                    sym,
-                    res.tpe,
-                    effects,
-                    capabilities,
-                  )
-                  (Effects::empty(), fun_type)
-                }
-              }
-            })
           }
+          for bp in v.bparams {
+            if symbol_block_type(bp) is Some(t) {
+              self.bind_block(bp, t)
+            }
+          }
+          let inferred = @symbols.Captures::CaptVar(
+            self.fresh_capt_var("function"),
+          )
+          self.flowing_into(inferred, () => {
+            if sym.annotated_type() is Some(annotated) {
+              // Upstream `Typer.synthDef`: `val bound = annotated.effects`
+              // — *only* the effects the function declares. The effects
+              // of a block parameter are not bound by the function that
+              // takes it: whoever calls the block provides the capability,
+              // and an effect the body performs without declaring it has
+              // to be handled inside the body (otherwise the effect would
+              // escape). Folding the parameter effects in here used to add
+              // capability parameters that the call sites never passed,
+              // so the generated JavaScript was one argument short.
+              let (cps, bound, ret_t) = match annotated {
+                @symbols.BlockType::FunctionType(_, capts, _, _, ret, effs) =>
+                  (capture_params_of(capts), effs, ret)
+                _ => ([], Effects::empty(), t_unit())
+              }
+              let capabilities = canonical_order(bound.distinct().effects).map(e => {
+                self.fresh_capability_for(e, Sym::capture_param(effect_name(e)))
+              })
+              // Only the declared effects are bound as capabilities. A
+              // result annotation without a `/ ...` clause is parsed as
+              // `T / {}` (upstream `Parser.effectful` "pretends the effect
+              // set is empty", and `src/source` does the same), so it binds
+              // no capabilities and every effect of the body escapes the
+              // definition -- including the effects of *nested* definitions,
+              // which is what makes an unannotated effect of a local `def`
+              // visible to an enclosing handler (see the `stop` and `fail`
+              // loops of the standard library).
+              let res = self.binding_declared_capabilities(
+                d.uid,
+                capabilities,
+                () => self.check_stmt(body, Some(ret_t)),
+              )
+              self.annotate_value(d.uid, res.tpe)
+              self.annotate_effects(d.uid, res.effs)
+              let filter = cps + capabilities.map(capture_of_capability)
+              self.flows_into_without(
+                inferred,
+                function_capture,
+                filter,
+                d.span,
+              )
+              self.annotate_capture(d.uid, function_capture)
+              // The inferred effects can still mention unification
+              // variables (instantiating the declared effect `Exception[E]`
+              // of a call gives `Exception[?E]`); prune before comparing,
+              // otherwise the declared effect is never recognised.
+              // Everything the body performs beyond the declared effects is
+              // *not* handled by this definition: it escapes and is
+              // attributed to the enclosing statement (upstream:
+              // `Result(annotated, effs -- bound)`).
+              let unhandled = eff_diff(self.st.u.prune_effects(res.effs), bound)
+              (unhandled, annotated)
+            } else {
+              // All effects are handled by the function itself.
+              let (res, caps) = self.binding_all_capabilities(d.uid, () => {
+                self.check_stmt(body, None)
+              })
+              // The capabilities in `caps` were created (and keyed) by the
+              // *pruned* effect type the body asked for, while `res.effs`
+              // may still mention a unification variable that has been
+              // solved since. Prune before matching: otherwise the lookup
+              // misses, a second capability is created for the definition,
+              // and the body keeps referring to the first one — which then
+              // is never bound in the generated code.
+              let effects = self.st.u.prune_effects(res.effs)
+              let capabilities = canonical_order(effects.distinct().effects).map(e => {
+                  if caps.get(interface_key(e)) is Some(cap) {
+                    cap
+                  } else {
+                    self.fresh_capability_for(
+                      e,
+                      Sym::capture_param(effect_name(e)),
+                    )
+                  }
+                },
+              )
+              self.bind_capabilities(d.uid, capabilities)
+              self.annotate_value(d.uid, res.tpe)
+              self.annotate_effects(d.uid, effects)
+              let filter = if view is Some(v) {
+                v.bparams.map(capture_of_capability)
+              } else {
+                []
+              }
+              self.flows_into_without(
+                inferred,
+                function_capture,
+                filter + capabilities.map(capture_of_capability),
+                d.span,
+              )
+              self.annotate_capture(d.uid, function_capture)
+              let fun_type = self.user_function_type(
+                sym,
+                res.tpe,
+                effects,
+                capabilities,
+              )
+              (Effects::empty(), fun_type)
+            }
+          })
+        } else {
+          self.abort(d.span, "Expected a function symbol.")
         }
       })
       let substituted = self.st.u.prune_block(result)
@@ -1741,12 +1721,11 @@ fn Typer::synth_def(self : Typer, d : Def) -> TyRes[Unit] raise EffektError {
     }
     @source.DefKind::ValDef(id, _, binding) => {
       let sym = self.symbol_of_def(id)
-      let res = match self.lookup_first_value(sym) {
-        Some(t) => {
-          let r = self.check_stmt(binding, Some(t))
-          TyRes(t, r.effs)
-        }
-        None => self.check_stmt(binding, None)
+      let res = if self.lookup_first_value(sym) is Some(t) {
+        let r = self.check_stmt(binding, Some(t))
+        TyRes(t, r.effs)
+      } else {
+        self.check_stmt(binding, None)
       }
       self.bind_value(sym, res.tpe)
       self.annotate_value(d.uid, res.tpe)
@@ -1773,12 +1752,11 @@ fn Typer::synth_def(self : Typer, d : Def) -> TyRes[Unit] raise EffektError {
           }
       }
       self.bind_capture(sym, st_capt)
-      let res = match self.lookup_first_value(sym) {
-        Some(t) => {
-          let r = self.check_stmt(binding, Some(t))
-          TyRes(t, r.effs)
-        }
-        None => self.check_stmt(binding, None)
+      let res = if self.lookup_first_value(sym) is Some(t) {
+        let r = self.check_stmt(binding, Some(t))
+        TyRes(t, r.effs)
+      } else {
+        self.check_stmt(binding, None)
       }
       // to allocate into the region, it needs to be live
       self.using_capture(st_capt)
@@ -1824,9 +1802,10 @@ fn Typer::synth_def(self : Typer, d : Def) -> TyRes[Unit] raise EffektError {
         }
         let function_capture = self.lookup_capture(sym)
         let inferred = @symbols.Captures::CaptVar(self.fresh_capt_var("extern"))
-        let block_captures = match view {
-          Some(v) => v.bparams.map(capture_of_capability)
-          None => []
+        let block_captures = if view is Some(v) {
+          v.bparams.map(capture_of_capability)
+        } else {
+          []
         }
         self.flows_into_without(
           inferred,
@@ -1888,38 +1867,34 @@ fn Typer::user_function_type(
   capabilities : ArrayView[Sym],
 ) -> BlockType {
   let view = sym.as_callable()
-  match view {
-    None =>
-      @symbols.BlockType::FunctionType([], [], [], [], result, effs.distinct())
-    Some(v) => {
-      let capts : Array[Captures] = []
-      let bps : Array[BlockType] = []
-      for b in v.bparams {
-        if symbol_block_type(b) is Some(t) {
-          bps.push(t)
-          capts.push(
-            @symbols.Captures::CaptureSetOf([capture_of_capability(b)]),
-          )
-        }
+  if view is Some(v) {
+    let capts : Array[Captures] = []
+    let bps : Array[BlockType] = []
+    for b in v.bparams {
+      if symbol_block_type(b) is Some(t) {
+        bps.push(t)
+        capts.push(@symbols.Captures::CaptureSetOf([capture_of_capability(b)]))
       }
-      let vps : Array[ValueType] = []
-      for p in v.vparams {
-        if self.lookup_first_value(p) is Some(t) {
-          vps.push(t)
-        }
-      }
-      for c in capabilities {
-        capts.push(@symbols.Captures::CaptureSetOf([capture_of_capability(c)]))
-      }
-      @symbols.BlockType::FunctionType(
-        v.tparams,
-        capts,
-        vps,
-        bps,
-        result,
-        effs.distinct(),
-      )
     }
+    let vps : Array[ValueType] = []
+    for p in v.vparams {
+      if self.lookup_first_value(p) is Some(t) {
+        vps.push(t)
+      }
+    }
+    for c in capabilities {
+      capts.push(@symbols.Captures::CaptureSetOf([capture_of_capability(c)]))
+    }
+    @symbols.BlockType::FunctionType(
+      v.tparams,
+      capts,
+      vps,
+      bps,
+      result,
+      effs.distinct(),
+    )
+  } else {
+    @symbols.BlockType::FunctionType([], [], [], [], result, effs.distinct())
   }
 }
 
@@ -1957,9 +1932,10 @@ fn Typer::check_stmt_kind(
           let st_capt = @symbols.Captures::CaptureSetOf([
             capture_of_capability(sym),
           ])
-          let bind_res = match self.lookup_first_value(sym) {
-            Some(t) => self.check_stmt(binding, Some(t))
-            None => self.check_stmt(binding, None)
+          let bind_res = if self.lookup_first_value(sym) is Some(t) {
+            self.check_stmt(binding, Some(t))
+          } else {
+            self.check_stmt(binding, None)
           }
           let st_tpe = bind_res.tpe
           self.bind_value(sym, st_tpe)
@@ -2069,14 +2045,16 @@ fn Typer::check_expr_kind(
     }
     @source.TermKind::While(guards, body, default) => {
       let geffs = self.check_guards(guards)
-      let expected_type = match default {
-        Some(_) => expected
-        None => Some(t_unit())
+      let expected_type = if default is Some(_) {
+        expected
+      } else {
+        Some(t_unit())
       }
       let body_res = self.check_stmt(body, expected_type)
-      let default_res = match default {
-        Some(d) => self.check_stmt(d, expected_type)
-        None => TyRes(t_unit(), Effects::empty())
+      let default_res = if default is Some(d) {
+        self.check_stmt(d, expected_type)
+      } else {
+        TyRes(t_unit(), Effects::empty())
       }
       let joined = self.at(e.span, () => {
         self.join(expected, WhileKind, [
@@ -2136,9 +2114,10 @@ fn Typer::check_expr_kind(
           _ => None
         }
       })
-      let inferred_cap = match annotated {
-        Some(cst) => self.resolve_captures(cst)
-        None => @symbols.Captures::CaptVar(self.fresh_capt_var("box"))
+      let inferred_cap = if annotated is Some(cst) {
+        self.resolve_captures(cst)
+      } else {
+        @symbols.Captures::CaptVar(self.fresh_capt_var("box"))
       }
       let res = self.flowing_into(inferred_cap, () => {
         self.check_expr_as_block(block, expected_tpe, None)
@@ -2178,9 +2157,10 @@ fn Typer::check_expr_kind(
       // find the capability that handles this operation
       let operation = self.symbol_of_id(id)
       let type_args = self.st.ann.type_args.get(e.uid).unwrap_or([])
-      let tparams = match operation.as_callable() {
-        Some(v) => v.tparams
-        None => []
+      let tparams = if operation.as_callable() is Some(v) {
+        v.tparams
+      } else {
+        []
       }
       let subst = Substitutions::types(tparams, type_args)
       // The instantiated type arguments can still be unification variables
@@ -2199,9 +2179,10 @@ fn Typer::check_expr_kind(
       // capture variable the handler can never match, and the effect would look
       // unhandled (`pos/issue1211a`); upstream records the capability
       // (`InferredEffects`).
-      let performed = match capability_type(capability) {
-        Some(t) => self.st.u.prune_block(t)
-        None => effect
+      let performed = if capability_type(capability) is Some(t) {
+        self.st.u.prune_block(t)
+      } else {
+        effect
       }
       self.st.ann = {
         ..self.st.ann,
@@ -2445,9 +2426,10 @@ fn Typer::check_pattern_kind(
     @source.PatternKind::TagPattern(id, patterns) => {
       let sym = self.symbol_of_id(id)
       let all_tparams = constructor_tparams(sym)
-      let universals_count = match datatype_tparams(sym) {
-        Some(ts) => ts.length()
-        None => 0
+      let universals_count = if datatype_tparams(sym) is Some(ts) {
+        ts.length()
+      } else {
+        0
       }
       let universals = all_tparams[0:universals_count].to_owned()
       let existentials = all_tparams[universals_count:].to_owned()
@@ -2477,9 +2459,10 @@ fn Typer::check_pattern_kind(
           tparams: self.st.ann.tparams.insert(pattern.uid, fresh_existentials),
         }
       }
-      let ctor_type = match sym.annotated_type() {
-        Some(t) => t
-        None => self.abort(pattern.span, "Cannot find constructor type.")
+      let ctor_type = if sym.annotated_type() is Some(t) {
+        t
+      } else {
+        self.abort(pattern.span, "Cannot find constructor type.")
       }
       let (vps, ret) = self.instantiate_value(ctor_type, all_tparams, targs, [])
       self.match_pattern(sc, ret)
@@ -3212,34 +3195,32 @@ fn Typer::learn(
   t : ValueType,
   ctx : ErrCtx,
 ) -> Unit raise EffektError {
-  match self.st.u.types.get(x.uid()) {
-    Some(existing) => {
-      let other = match t {
-        @symbols.ValueType::ValueTypeRef(y) =>
-          if self.st.u.is_type_var(y) {
-            self.st.u.types.get(y.uid())
-          } else {
-            None
-          }
-        _ => None
-      }
-      match other {
-        Some(other_tpe) =>
-          self.unify_value_types(
-            self.st.u.prune_value(existing),
-            self.st.u.prune_value(other_tpe),
-            MergeInvariant(ctx),
-          )
-        None =>
-          self.unify_value_types(
-            self.st.u.prune_value(t),
-            self.st.u.prune_value(existing),
-            MergeInvariant(ctx),
-          )
-      }
-      self.st.u.set_type(x, t)
+  if self.st.u.types.get(x.uid()) is Some(existing) {
+    let other = match t {
+      @symbols.ValueType::ValueTypeRef(y) =>
+        if self.st.u.is_type_var(y) {
+          self.st.u.types.get(y.uid())
+        } else {
+          None
+        }
+      _ => None
     }
-    None => self.st.u.set_type(x, t)
+    if other is Some(other_tpe) {
+      self.unify_value_types(
+        self.st.u.prune_value(existing),
+        self.st.u.prune_value(other_tpe),
+        MergeInvariant(ctx),
+      )
+    } else {
+      self.unify_value_types(
+        self.st.u.prune_value(t),
+        self.st.u.prune_value(existing),
+        MergeInvariant(ctx),
+      )
+    }
+    self.st.u.set_type(x, t)
+  } else {
+    self.st.u.set_type(x, t)
   }
 }
 
@@ -3539,41 +3520,39 @@ pub fn Typer::join(
   let mut result : ValueType? = None
   let mut first_span : Span? = None
   for (tpe, span) in tpes_and_terms {
-    match result {
-      None => {
-        result = Some(tpe)
-        first_span = span
-      }
-      Some(acc) => {
-        // The merge reports the arms' *substituted* types
-        // (`MergeTypes(Context.unification(t1), unification(t2))`).
-        //
-        // A mismatch between two concrete arms is an `abort` (upstream
-        // `TypeMerger.mergeValueTypes`), so the phase ends here: the arms' own
-        // diagnostics were recorded while they were checked against the
-        // expected type, and nothing after the join is reported
-        // (`examples/neg/typer/if_without_else_position`: the `()` of the
-        // missing else is the only other message). Only a merge that just
-        // *constrains* a unification variable returns — it records through
-        // `error` and checking goes on, which is why
-        // `examples/neg/inference` reports later definitions and the join's
-        // second pass.
-        let merged = self.merge_value_types(
-          acc,
-          tpe,
-          MergeTypes(
-            self.st.u.prune_value(acc),
-            self.st.u.prune_value(tpe),
-            kind.origin(first_span, span),
-          ),
-        )
-        result = Some(merged)
-      }
+    if result is Some(acc) {
+      // The merge reports the arms' *substituted* types
+      // (`MergeTypes(Context.unification(t1), unification(t2))`).
+      //
+      // A mismatch between two concrete arms is an `abort` (upstream
+      // `TypeMerger.mergeValueTypes`), so the phase ends here: the arms' own
+      // diagnostics were recorded while they were checked against the
+      // expected type, and nothing after the join is reported
+      // (`examples/neg/typer/if_without_else_position`: the `()` of the
+      // missing else is the only other message). Only a merge that just
+      // *constrains* a unification variable returns — it records through
+      // `error` and checking goes on, which is why
+      // `examples/neg/inference` reports later definitions and the join's
+      // second pass.
+      let merged = self.merge_value_types(
+        acc,
+        tpe,
+        MergeTypes(
+          self.st.u.prune_value(acc),
+          self.st.u.prune_value(tpe),
+          kind.origin(first_span, span),
+        ),
+      )
+      result = Some(merged)
+    } else {
+      result = Some(tpe)
+      first_span = span
     }
   }
-  let joined = match result {
-    None => expected.unwrap_or(t_bottom())
-    Some(t) => t
+  let joined = if result is Some(t) {
+    t
+  } else {
+    expected.unwrap_or(t_bottom())
   }
   // Upstream checks every arm again against the join ("check again to insert
   // coercions; TODO this duplicates errors"). The context keeps the
@@ -3878,9 +3857,10 @@ pub fn Typer::instantiate(
       }
       let cparams : Array[Sym] = []
       for capt in capts {
-        match capture_param_of(capt) {
-          Some(x) => cparams.push(x)
-          None => cparams.push(Sym::wildcard())
+        if capture_param_of(capt) is Some(x) {
+          cparams.push(x)
+        } else {
+          cparams.push(Sym::wildcard())
         }
       }
       let inst = { tparams, targs, cparams, cargs, }
@@ -4005,13 +3985,13 @@ pub fn Typer::resolve_block_type(
       let tparam_syms : Array[Sym] = tparams.map(p => self.symbol_of_def(p))
       for (id, bpt) in bparams {
         let b = self.resolve_block_type(bpt)
-        let capture = match id {
-          Some(i) =>
-            match self.ctx.symbol_of(i.uid) {
-              Some(@symbols.Sym::BlockParam(bp)) => bp.capture
-              _ => Sym::capture_param(Name::local("anon"))
-            }
-          None => Sym::capture_param(Name::local("anon"))
+        let capture = if id is Some(i) {
+          match self.ctx.symbol_of(i.uid) {
+            Some(@symbols.Sym::BlockParam(bp)) => bp.capture
+            _ => Sym::capture_param(Name::local("anon"))
+          }
+        } else {
+          Sym::capture_param(Name::local("anon"))
         }
         cps.push(capture)
         capts.push(@symbols.Captures::CaptureSetOf([capture]))

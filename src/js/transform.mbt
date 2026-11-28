@@ -130,15 +130,12 @@ fn unique_name_for(base : String) -> String {
 
 ///|
 fn unique_name(sym : Sym) -> JSName {
-  match generated_names.get(sym.uid()) {
-    Some(name) => name
-    None => {
-      let name = JSName(
-        js_escape(unique_name_for(base_name_of(sym.name().name))),
-      )
-      generated_names.set(sym.uid(), name)
-      name
-    }
+  if generated_names.get(sym.uid()) is Some(name) {
+    name
+  } else {
+    let name = JSName(js_escape(unique_name_for(base_name_of(sym.name().name))))
+    generated_names.set(sym.uid(), name)
+    name
   }
 }
 

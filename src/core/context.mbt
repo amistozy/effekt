@@ -131,9 +131,10 @@ pub fn DeclarationContext::get_constructor(
   self : DeclarationContext,
   id : Sym,
 ) -> Constructor raise EffektError {
-  match self.find_constructor(id) {
-    Some(c) => c
-    None => panic("No declaration found for constructor \{id.name().name}.")
+  if self.find_constructor(id) is Some(c) {
+    c
+  } else {
+    panic("No declaration found for constructor \{id.name().name}.")
   }
 }
 
@@ -142,9 +143,10 @@ pub fn DeclarationContext::get_constructor_tag(
   self : DeclarationContext,
   id : Sym,
 ) -> Int32 raise EffektError {
-  match self.find_constructor_tag(id) {
-    Some(tag) => tag
-    None => panic("No declaration found for constructor \{id.name().name}.")
+  if self.find_constructor_tag(id) is Some(tag) {
+    tag
+  } else {
+    panic("No declaration found for constructor \{id.name().name}.")
   }
 }
 
@@ -159,20 +161,19 @@ fn QualifiedSignature::from_extern_function(
   f : Sym,
 ) -> QualifiedSignature {
   let callable = f.as_callable()
-  match callable {
-    None => QualifiedSignature("\{module_name}::\{f.name().name}")
-    Some(c) => {
-      let tps = if c.tparams.is_empty() {
-        ""
-      } else {
-        "[\{c.tparams.map(t => show_core_value_type(ValueVar(t))).join(", ")}]"
-      }
-      let value_params = c.vparams.map(p => "\{value_param_type(p)}").join(", ")
-      let vps = if value_params == "" { "" } else { "(\{value_params})" }
-      let bps = c.bparams.map(b => "{\{block_param_type(b)}}").join("")
-      let ps = if vps == "" && bps == "" { "()" } else { vps + bps }
-      QualifiedSignature("\{module_name}::\{f.name().name}\{tps}\{ps}")
+  if callable is Some(c) {
+    let tps = if c.tparams.is_empty() {
+      ""
+    } else {
+      "[\{c.tparams.map(t => show_core_value_type(ValueVar(t))).join(", ")}]"
     }
+    let value_params = c.vparams.map(p => "\{value_param_type(p)}").join(", ")
+    let vps = if value_params == "" { "" } else { "(\{value_params})" }
+    let bps = c.bparams.map(b => "{\{block_param_type(b)}}").join("")
+    let ps = if vps == "" && bps == "" { "()" } else { vps + bps }
+    QualifiedSignature("\{module_name}::\{f.name().name}\{tps}\{ps}")
+  } else {
+    QualifiedSignature("\{module_name}::\{f.name().name}")
   }
 }
 

@@ -79,24 +79,15 @@ pub fn compile_file(
   let ctx = Context(config)
   let messages : Array[Message] = []
   let result = try {
-    let source = match read_file(opts.input) {
-      // The name is the path *as given* (upstream `Source(name, contents)`):
-      // diagnostics and `sourcePosition` should print `examples/hello.effekt`
-      // when that is what the user typed, not an absolute path.
-      //
-      // A literate program (`.effekt.md`) is the program its code fences
-      // contain (upstream `Driver.compileSource` wraps the source in a
-      // `MarkdownSource`); the lines stay those of the markdown file.
-      Some(c) =>
-        if opts.input.has_suffix(".md") {
-          Source(opts.input, @util.markdown_program(c))
-        } else {
-          Source(opts.input, c)
-        }
-      None => {
-        ctx.error(Span::missing(), "Cannot read input file \{opts.input}")
-        return { output: None, messages: ctx.messages.copy(), failed: true, }
+    let source = if read_file(opts.input) is Some(c) {
+      if opts.input.has_suffix(".md") {
+        Source(opts.input, @util.markdown_program(c))
+      } else {
+        Source(opts.input, c)
       }
+    } else {
+      ctx.error(Span::missing(), "Cannot read input file \{opts.input}")
+      return { output: None, messages: ctx.messages.copy(), failed: true, }
     }
     let loader = Loader(search_paths(opts.input, opts))
     // The standard library reads as `/libraries/...` in diagnostics, no matter
@@ -168,9 +159,10 @@ pub fn compile_file(
       // the last message is already the one that ended the phase; the phases
       // that abort without reporting (the parser, the scope lookups) are the
       // ones that still need it here, and for those there is no span to use.
-      let reported = match ctx.messages.last() {
-        Some(m) => m.text == msg
-        None => false
+      let reported = if ctx.messages.last() is Some(m) {
+        m.text == msg
+      } else {
+        false
       }
       if !reported {
         ctx.error(Span::missing(), msg)
@@ -219,15 +211,15 @@ fn collect_order(
   stack : Array[Visit],
   order : Array[String],
 ) -> Bool raise EffektError {
-  let source = match loader.source_of(path) {
-    Some(s) => resolve_path(s.name)
+  let source = if loader.source_of(path) is Some(s) {
+    resolve_path(s.name)
     // A module that has not been loaded yet: resolve its file now, so that its
     // identity does not change between the first and a later visit.
-    None =>
-      match loader.locate(path) {
-        Some((file, _)) => resolve_path(file)
-        None => path
-      }
+  } else {
+    match loader.locate(path) {
+      Some((file, _)) => resolve_path(file)
+      None => path
+    }
   }
   // Already part of the order (a diamond, or the same file reached by another
   // include path): nothing to do.
@@ -283,18 +275,17 @@ fn report_cycle(
   // names the root module.
   vias[0] = via
   let cycle = "\{names.join(" -> ")} -> \{root_name}"
-  let span = match root_tree {
-    Some(t) => {
-      let mut first = Span::missing()
-      for inc in t.includes {
-        if !inc.span.is_missing() {
-          first = inc.span
-          break
-        }
+  let span = if root_tree is Some(t) {
+    let mut first = Span::missing()
+    for inc in t.includes {
+      if !inc.span.is_missing() {
+        first = inc.span
+        break
       }
-      first
     }
-    None => Span::missing()
+    first
+  } else {
+    Span::missing()
   }
   // Upstream's `Source.name` for an imported module is `./<path>.effekt`
   // (`VirtualFileSource`); `moduleOf` strips the `.effekt` again.
@@ -350,9 +341,10 @@ fn visited_span(span : Span, visit : Visit) -> Span {
 /// is the declared name, `module cyclic_a`), or the key itself when it has not
 /// been loaded.
 fn module_name(loader : Loader, key : String) -> String {
-  match loader.tree_of(key) {
-    Some(t) => t.path
-    None => key
+  if loader.tree_of(key) is Some(t) {
+    t.path
+  } else {
+    key
   }
 }
 

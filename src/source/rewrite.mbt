@@ -25,9 +25,10 @@ fn[T] apply_hook(
   ctx : Context,
   node : T,
 ) -> T raise EffektError {
-  match hook {
-    None => node
-    Some(f) => f(ctx, node).unwrap_or(node)
+  if hook is Some(f) {
+    f(ctx, node).unwrap_or(node)
+  } else {
+    node
   }
 }
 
@@ -183,9 +184,10 @@ fn rewrite_value_param(
   ctx : Context,
   hooks : Hooks,
 ) -> ValueParam raise EffektError {
-  match p.tpe {
-    None => p
-    Some(t) => { ..p, tpe: Some(rewrite_type(t, ctx, hooks)), }
+  if p.tpe is Some(t) {
+    { ..p, tpe: Some(rewrite_type(t, ctx, hooks)), }
+  } else {
+    p
   }
 }
 
@@ -195,9 +197,10 @@ fn rewrite_block_param(
   ctx : Context,
   hooks : Hooks,
 ) -> BlockParam raise EffektError {
-  match p.tpe {
-    None => p
-    Some(t) => { ..p, tpe: Some(rewrite_type(t, ctx, hooks)), }
+  if p.tpe is Some(t) {
+    { ..p, tpe: Some(rewrite_type(t, ctx, hooks)), }
+  } else {
+    p
   }
 }
 
@@ -446,9 +449,10 @@ fn rewrite_type(
         bparams.map(pair => {
           match pair {
             (id, bt) =>
-              match id {
-                None => (None, rewrite_type(bt, ctx, hooks))
-                Some(i) => (Some(i), rewrite_type(bt, ctx, hooks))
+              if id is Some(i) {
+                (Some(i), rewrite_type(bt, ctx, hooks))
+              } else {
+                (None, rewrite_type(bt, ctx, hooks))
               }
           }
         }),

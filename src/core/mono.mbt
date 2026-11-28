@@ -590,34 +590,33 @@ fn MonoState::encode(
     MonoDebruijn::for_outer(outer).block_type(tpe),
     _ => "",
   )
-  match self.encodings.get(key) {
-    Some(encoding) => MonoEncoded::{ encoding, outer, }
-    None => {
-      let interface = Sym::id(Name::local("Poly"))
-      let method = Sym::id(Name::local("apply"))
-      let fresh_params : Array[Sym] = outer.map(p => {
-        Sym::type_param(Name::local(p.name().name), Span::missing())
-      })
-      let vtypes : Map[Int32, ValueType] = Map([])
-      for i, old in outer {
-        vtypes.set(old.uid(), ValueVar(fresh_params[i]))
-      }
-      let subst : Substitution = Substitution::Substitution(
-        vtypes,
-        Map([]),
-        Map([]),
-        Map([]),
-      )
-      let method_type = substitute_block_type(tpe, subst)
-      self.interfaces.push(
-        DeclarationInterface(interface, fresh_params, [
-          Property::{ id: method, tpe: method_type, },
-        ]),
-      )
-      let fresh : MonoEncoding = { interface, method, }
-      self.encodings.set(key, fresh)
-      MonoEncoded::{ encoding: fresh, outer, }
+  if self.encodings.get(key) is Some(encoding) {
+    MonoEncoded::{ encoding, outer, }
+  } else {
+    let interface = Sym::id(Name::local("Poly"))
+    let method = Sym::id(Name::local("apply"))
+    let fresh_params : Array[Sym] = outer.map(p => {
+      Sym::type_param(Name::local(p.name().name), Span::missing())
+    })
+    let vtypes : Map[Int32, ValueType] = Map([])
+    for i, old in outer {
+      vtypes.set(old.uid(), ValueVar(fresh_params[i]))
     }
+    let subst : Substitution = Substitution::Substitution(
+      vtypes,
+      Map([]),
+      Map([]),
+      Map([]),
+    )
+    let method_type = substitute_block_type(tpe, subst)
+    self.interfaces.push(
+      DeclarationInterface(interface, fresh_params, [
+        Property::{ id: method, tpe: method_type, },
+      ]),
+    )
+    let fresh : MonoEncoding = { interface, method, }
+    self.encodings.set(key, fresh)
+    MonoEncoded::{ encoding: fresh, outer, }
   }
 }
 
@@ -802,19 +801,18 @@ fn MonoElaborator::block_var(
   block : BlockVar,
   scope : MonoScope,
 ) -> BlockVar raise EffektError {
-  match scope.blocks.get(block.id.uid()) {
-    Some(encoded) =>
-      BlockVar::{
-        id: block.id,
-        annotated_tpe: encoded.open_interface(),
-        annotated_capt: block.annotated_capt,
-      }
-    None =>
-      BlockVar::{
-        id: block.id,
-        annotated_tpe: self.block_type(block.annotated_tpe, scope),
-        annotated_capt: block.annotated_capt,
-      }
+  if scope.blocks.get(block.id.uid()) is Some(encoded) {
+    BlockVar::{
+      id: block.id,
+      annotated_tpe: encoded.open_interface(),
+      annotated_capt: block.annotated_capt,
+    }
+  } else {
+    BlockVar::{
+      id: block.id,
+      annotated_tpe: self.block_type(block.annotated_tpe, scope),
+      annotated_capt: block.annotated_capt,
+    }
   }
 }
 
@@ -899,31 +897,29 @@ fn MonoElaborator::stmt(
       let rewritten_targs = targs.map(t => self.value_type(t, scope))
       match callee {
         BlockVar(bv) =>
-          match scope.blocks.get(bv.id.uid()) {
-            Some(encoded) => {
-              let rewritten_vargs = vargs.map(v => self.expr(v, scope))
-              let rewritten_bargs = self.arguments(
-                bargs,
-                bv.annotated_tpe,
-                rewritten_targs,
-                scope,
-              )
-              Invoke(
-                BlockVar(self.block_var(bv, scope)),
-                encoded.encoding.method,
-                self.block_type(bv.annotated_tpe, scope),
-                rewritten_targs,
-                rewritten_vargs,
-                rewritten_bargs,
-              )
-            }
-            None =>
-              App(
-                BlockVar(self.block_var(bv, scope)),
-                rewritten_targs,
-                vargs.map(v => self.expr(v, scope)),
-                self.arguments(bargs, bv.annotated_tpe, rewritten_targs, scope),
-              )
+          if scope.blocks.get(bv.id.uid()) is Some(encoded) {
+            let rewritten_vargs = vargs.map(v => self.expr(v, scope))
+            let rewritten_bargs = self.arguments(
+              bargs,
+              bv.annotated_tpe,
+              rewritten_targs,
+              scope,
+            )
+            Invoke(
+              BlockVar(self.block_var(bv, scope)),
+              encoded.encoding.method,
+              self.block_type(bv.annotated_tpe, scope),
+              rewritten_targs,
+              rewritten_vargs,
+              rewritten_bargs,
+            )
+          } else {
+            App(
+              BlockVar(self.block_var(bv, scope)),
+              rewritten_targs,
+              vargs.map(v => self.expr(v, scope)),
+              self.arguments(bargs, bv.annotated_tpe, rewritten_targs, scope),
+            )
           }
         _ =>
           App(
@@ -1015,15 +1011,16 @@ fn MonoElaborator::arguments(
       }
       let encoded = self.state.encode(btype, signature_scope)
       let interface_args : Array[ValueType] = encoded.outer.map(id => {
-        match
-          mono_index_where(targs, t => {
-            match t {
-              ValueType::ValueVar(sym) => sym.uid() == id.uid()
-              _ => false
-            }
-          }) {
-          Some(index) => targs[index]
-          None => ValueType::ValueVar(id)
+        let index = mono_index_where(targs, t => {
+          match t {
+            ValueType::ValueVar(sym) => sym.uid() == id.uid()
+            _ => false
+          }
+        })
+        if index is Some(index) {
+          targs[index]
+        } else {
+          ValueType::ValueVar(id)
         }
       })
       out.push(
@@ -1257,12 +1254,12 @@ fn MonoEnvironment::type_variable(
   match mono_binder_index(id, self.type_binders) {
     Some((level, position)) => MonoValueBound(level, position)
     None =>
-      match self.variables.get(id.uid()) {
-        Some(projection) => MonoValueVar(projection)
-        None =>
-          raise EffektError::Fatal(
-            "Unbound type variable '\{id.name().name}' while collecting monomorphization flows",
-          )
+      if self.variables.get(id.uid()) is Some(projection) {
+        MonoValueVar(projection)
+      } else {
+        raise EffektError::Fatal(
+          "Unbound type variable '\{id.name().name}' while collecting monomorphization flows",
+        )
       }
   }
 }
@@ -1840,16 +1837,15 @@ fn mono_bounds_equal(
 ) -> Bool {
   guard a.length() == b.length() else { return false }
   for uid, variants in a {
-    match b.get(uid) {
-      Some(other) => {
-        guard variants.length() == other.length() else { return false }
-        for i in 0..<variants.length() {
-          if variants[i] != other[i] {
-            return false
-          }
+    if b.get(uid) is Some(other) {
+      guard variants.length() == other.length() else { return false }
+      for i in 0..<variants.length() {
+        if variants[i] != other[i] {
+          return false
         }
       }
-      None => return false
+    } else {
+      return false
     }
   }
   true
@@ -1859,9 +1855,10 @@ fn mono_bounds_equal(
 fn mono_solve(constraints : Array[MonoFlow]) -> MonoSolution raise EffektError {
   let initial : Map[Int32, Array[MonoVariant]] = Map([])
   for flow in constraints {
-    match initial.get(flow.to.uid()) {
-      Some(variants) => mono_push_unique(variants, flow.from)
-      None => initial.set(flow.to.uid(), [flow.from])
+    if initial.get(flow.to.uid()) is Some(variants) {
+      mono_push_unique(variants, flow.from)
+    } else {
+      initial.set(flow.to.uid(), [flow.from])
     }
   }
   let bounds = mono_fixed_point(initial)
@@ -1945,9 +1942,10 @@ fn mono_substitute_value(
 ) -> MonoValueType[MonoProjection] {
   match tpe {
     MonoValueVar(projection) =>
-      match substitution.get(projection.owner.uid()) {
-        Some(variant) => variant[projection.position]
-        None => tpe
+      if substitution.get(projection.owner.uid()) is Some(variant) {
+        variant[projection.position]
+      } else {
+        tpe
       }
     MonoValueBound(_, _) => tpe
     MonoValueData(name, targs) =>
@@ -2073,9 +2071,11 @@ fn mono_ground_variant(
 ) -> Array[MonoValueType[Unit]]? {
   let out : Array[MonoValueType[Unit]] = []
   for tpe in variant {
-    match mono_ground_value_type(tpe, type_binders, capture_binders) {
-      Some(ground) => out.push(ground)
-      None => return None
+    if mono_ground_value_type(tpe, type_binders, capture_binders)
+      is Some(ground) {
+      out.push(ground)
+    } else {
+      return None
     }
   }
   Some(out)
@@ -2098,9 +2098,11 @@ fn mono_ground_value_type(
     MonoValueData(name, targs) => {
       let out : Array[MonoValueType[Unit]] = []
       for t in targs {
-        match mono_ground_value_type(t, type_binders, capture_binders) {
-          Some(ground) => out.push(ground)
-          None => return None
+        if mono_ground_value_type(t, type_binders, capture_binders)
+          is Some(ground) {
+          out.push(ground)
+        } else {
+          return None
         }
       }
       Some(MonoValueData(name, out))
@@ -2133,23 +2135,29 @@ fn mono_ground_block_type(
       let local_captures = [carity] + capture_binders
       let ground_vparams : Array[MonoValueType[Unit]] = []
       for param in vparams {
-        match mono_ground_value_type(param, local_types, local_captures) {
-          Some(ground) => ground_vparams.push(ground)
-          None => return None
+        if mono_ground_value_type(param, local_types, local_captures)
+          is Some(ground) {
+          ground_vparams.push(ground)
+        } else {
+          return None
         }
       }
       let ground_bparams : Array[MonoBlockType[Unit]] = []
       for param in bparams {
-        match mono_ground_block_type(param, local_types, local_captures) {
-          Some(ground) => ground_bparams.push(ground)
-          None => return None
+        if mono_ground_block_type(param, local_types, local_captures)
+          is Some(ground) {
+          ground_bparams.push(ground)
+        } else {
+          return None
         }
       }
       let ground_result : Array[MonoValueType[Unit]] = []
       for r in result {
-        match mono_ground_value_type(r, local_types, local_captures) {
-          Some(ground) => ground_result.push(ground)
-          None => return None
+        if mono_ground_value_type(r, local_types, local_captures)
+          is Some(ground) {
+          ground_result.push(ground)
+        } else {
+          return None
         }
       }
       Some(
@@ -2161,9 +2169,10 @@ fn mono_ground_block_type(
     MonoInterface(name, targs) => {
       let ground : Array[MonoValueType[Unit]] = []
       for t in targs {
-        match mono_ground_value_type(t, type_binders, capture_binders) {
-          Some(g) => ground.push(g)
-          None => return None
+        if mono_ground_value_type(t, type_binders, capture_binders) is Some(g) {
+          ground.push(g)
+        } else {
+          return None
         }
       }
       Some(MonoInterface(name, ground))
@@ -2171,9 +2180,10 @@ fn mono_ground_block_type(
     MonoPrompt(answer) => {
       let ground : Array[MonoValueType[Unit]] = []
       for t in answer {
-        match mono_ground_value_type(t, type_binders, capture_binders) {
-          Some(g) => ground.push(g)
-          None => return None
+        if mono_ground_value_type(t, type_binders, capture_binders) is Some(g) {
+          ground.push(g)
+        } else {
+          return None
         }
       }
       Some(MonoPrompt(ground))
@@ -2181,16 +2191,18 @@ fn mono_ground_block_type(
     MonoResume(result, answer) => {
       let ground_result : Array[MonoValueType[Unit]] = []
       for t in result {
-        match mono_ground_value_type(t, type_binders, capture_binders) {
-          Some(g) => ground_result.push(g)
-          None => return None
+        if mono_ground_value_type(t, type_binders, capture_binders) is Some(g) {
+          ground_result.push(g)
+        } else {
+          return None
         }
       }
       let ground_answer : Array[MonoValueType[Unit]] = []
       for t in answer {
-        match mono_ground_value_type(t, type_binders, capture_binders) {
-          Some(g) => ground_answer.push(g)
-          None => return None
+        if mono_ground_value_type(t, type_binders, capture_binders) is Some(g) {
+          ground_answer.push(g)
+        } else {
+          return None
         }
       }
       Some(MonoResume(ground_result, ground_answer))
@@ -2288,12 +2300,12 @@ fn MonoSpecialize::fun_name(
   id : Sym,
   variant : ArrayView[MonoValueType[Unit]],
 ) -> Sym raise EffektError {
-  match self.fun_names.get(mono_key(id, variant)) {
-    Some(name) => name
-    None =>
-      raise EffektError::Fatal(
-        "No monomorphized name for '\{id.name().name}' with variant \{mono_ground_variant_key(variant)}",
-      )
+  if self.fun_names.get(mono_key(id, variant)) is Some(name) {
+    name
+  } else {
+    raise EffektError::Fatal(
+      "No monomorphized name for '\{id.name().name}' with variant \{mono_ground_variant_key(variant)}",
+    )
   }
 }
 
@@ -2303,12 +2315,12 @@ fn MonoSpecialize::tpe_name(
   id : Sym,
   variant : ArrayView[MonoValueType[Unit]],
 ) -> ValueType raise EffektError {
-  match self.tpe_names.get(mono_key(id, variant)) {
-    Some(name) => name
-    None =>
-      raise EffektError::Fatal(
-        "No monomorphized data type for '\{id.name().name}' with variant \{mono_ground_variant_key(variant)}",
-      )
+  if self.tpe_names.get(mono_key(id, variant)) is Some(name) {
+    name
+  } else {
+    raise EffektError::Fatal(
+      "No monomorphized data type for '\{id.name().name}' with variant \{mono_ground_variant_key(variant)}",
+    )
   }
 }
 
@@ -2352,15 +2364,14 @@ fn MonoSpecialize::fresh_data_name(
   variant : ArrayView[MonoValueType[Unit]],
 ) -> ValueType {
   let key = mono_key(data, variant)
-  match self.tpe_names.get(key) {
-    Some(name) => name
-    None => {
-      let name = Sym::id(Name::local(data.name().name))
-      let result = ValueData(name, [])
-      self.tpe_names.set(key, result)
-      self.tpe_names_inverse.set(name.uid(), (data, variant.to_owned()))
-      result
-    }
+  if self.tpe_names.get(key) is Some(name) {
+    name
+  } else {
+    let name = Sym::id(Name::local(data.name().name))
+    let result = ValueData(name, [])
+    self.tpe_names.set(key, result)
+    self.tpe_names_inverse.set(name.uid(), (data, variant.to_owned()))
+    result
   }
 }
 
@@ -2384,45 +2395,35 @@ fn mono_specialize(
   uids
   .mut_view()
   .stable_sort_by((a, b) => {
-    let an = match owners.get(a) {
-      Some(sym) => sym.name().name
-      None => ""
-    }
-    let bn = match owners.get(b) {
-      Some(sym) => sym.name().name
-      None => ""
-    }
+    let an = if owners.get(a) is Some(sym) { sym.name().name } else { "" }
+    let bn = if owners.get(b) is Some(sym) { sym.name().name } else { "" }
     an.lexical_compare(bn)
   })
   for uid in uids {
-    match owners.get(uid) {
-      Some(id) => {
-        let variants = state.variants(id)
-        if mono_is_extern_def(dctx, id) {
-          for variant in variants {
-            state.fun_names.set(mono_key(id, variant), id)
+    if owners.get(uid) is Some(id) {
+      let variants = state.variants(id)
+      if mono_is_extern_def(dctx, id) {
+        for variant in variants {
+          state.fun_names.set(mono_key(id, variant), id)
+        }
+      } else if mono_is_data(dctx, id) {
+        for variant in variants {
+          ignore(state.fresh_data_name(id, variant))
+        }
+      } else {
+        for variant in variants {
+          // `if variant.isEmpty || id is ExternInterface then id else
+          // fresh(preferredMonoName(id, variant))`: an instance is a fresh
+          // symbol of the same name, but the name is not mangled outside of
+          // debug builds (see `fresh_data_name`).
+          let name = if variant.is_empty() || mono_is_extern_interface(dctx, id) {
+            id
+          } else {
+            Sym::id(Name::local(id.name().name))
           }
-        } else if mono_is_data(dctx, id) {
-          for variant in variants {
-            ignore(state.fresh_data_name(id, variant))
-          }
-        } else {
-          for variant in variants {
-            // `if variant.isEmpty || id is ExternInterface then id else
-            // fresh(preferredMonoName(id, variant))`: an instance is a fresh
-            // symbol of the same name, but the name is not mangled outside of
-            // debug builds (see `fresh_data_name`).
-            let name = if variant.is_empty() ||
-              mono_is_extern_interface(dctx, id) {
-              id
-            } else {
-              Sym::id(Name::local(id.name().name))
-            }
-            state.fun_names.set(mono_key(id, variant), name)
-          }
+          state.fun_names.set(mono_key(id, variant), name)
         }
       }
-      None => ()
     }
   }
   // declarations that are already monomorphic: no instance, but the name is
@@ -2566,12 +2567,12 @@ fn mono_to_ground_value_b(
       match binders.type_index(name) {
         Some((level, position)) => MonoValueBound(level, position)
         None =>
-          match state.substitution.get(name.uid()) {
-            Some(ground) => ground
-            None =>
-              raise EffektError::Fatal(
-                "Unbound type variable '\{name.name().name}' in a monomorphized type",
-              )
+          if state.substitution.get(name.uid()) is Some(ground) {
+            ground
+          } else {
+            raise EffektError::Fatal(
+              "Unbound type variable '\{name.name().name}' in a monomorphized type",
+            )
           }
       }
     ValueData(name, targs) =>
@@ -2725,14 +2726,14 @@ fn mono_monomorphize_ground_block(
           mono_monomorphize_ground_value(state, dctx, t, binders)
         })
         let replacement = mono_lookup_fun_name(state, name, targs)
-        match replacement {
-          Some(fun) =>
-            if fun.uid() != name.uid() {
-              InterfaceType(fun, [])
-            } else {
-              InterfaceType(name, variant)
-            }
-          None => InterfaceType(name, variant)
+        if replacement is Some(fun) {
+          if fun.uid() != name.uid() {
+            InterfaceType(fun, [])
+          } else {
+            InterfaceType(name, variant)
+          }
+        } else {
+          InterfaceType(name, variant)
         }
       }
     MonoPrompt(answer) =>
@@ -2772,16 +2773,15 @@ fn mono_replacement_data_ground(
   targs : ArrayView[MonoValueType[Unit]],
 ) -> ValueType raise EffektError {
   guard !targs.is_empty() else { return ValueData(id, []) }
-  match mono_lookup_extern_data(dctx, id) {
-    Some(_) =>
-      ValueData(
-        id,
-        targs.map(t => {
-          mono_monomorphize_ground_value(state, dctx, t, MonoBinders::empty())
-        }),
-      )
-    None =>
-      state.tpe_names.get(mono_key(id, targs)).unwrap_or(ValueData(id, []))
+  if mono_lookup_extern_data(dctx, id) is Some(_) {
+    ValueData(
+      id,
+      targs.map(t => {
+        mono_monomorphize_ground_value(state, dctx, t, MonoBinders::empty())
+      }),
+    )
+  } else {
+    state.tpe_names.get(mono_key(id, targs)).unwrap_or(ValueData(id, []))
   }
 }
 
@@ -2803,18 +2803,17 @@ fn mono_monomorphize_value_type(
 ) -> ValueType raise EffektError {
   match tpe {
     ValueVar(name) =>
-      match state.substitution.get(name.uid()) {
-        Some(ground) =>
-          mono_monomorphize_ground_value(
-            state,
-            dctx,
-            ground,
-            MonoBinders::empty(),
-          )
-        None =>
-          raise EffektError::Fatal(
-            "No monomorphized instance for type variable '\{name.name().name}'",
-          )
+      if state.substitution.get(name.uid()) is Some(ground) {
+        mono_monomorphize_ground_value(
+          state,
+          dctx,
+          ground,
+          MonoBinders::empty(),
+        )
+      } else {
+        raise EffektError::Fatal(
+          "No monomorphized instance for type variable '\{name.name().name}'",
+        )
       }
     ValueData(name, targs) => mono_replacement_data(state, dctx, name, targs)
     ValueBoxed(inner, captures) => {
@@ -2839,16 +2838,11 @@ fn mono_replacement_data(
   id : Sym,
   targs : Array[ValueType],
 ) -> ValueType raise EffektError {
-  match mono_lookup_extern_data(dctx, id) {
-    Some(_) =>
-      ValueData(
-        id,
-        targs.map(t => mono_monomorphize_value_type(state, dctx, t)),
-      )
-    None => {
-      let variant = targs.map(t => mono_to_ground_value(state, t))
-      mono_replacement_data_ground(state, dctx, id, variant)
-    }
+  if mono_lookup_extern_data(dctx, id) is Some(_) {
+    ValueData(id, targs.map(t => mono_monomorphize_value_type(state, dctx, t)))
+  } else {
+    let variant = targs.map(t => mono_to_ground_value(state, t))
+    mono_replacement_data_ground(state, dctx, id, variant)
   }
 }
 
@@ -2870,21 +2864,20 @@ fn mono_monomorphize_block_type(
     InterfaceType(name, targs) => {
       let variant = targs.map(t => mono_to_ground_value(state, t))
       let replacement = mono_lookup_fun_name(state, name, variant)
-      match replacement {
-        Some(fun) =>
-          if fun.uid() == name.uid() {
-            InterfaceType(
-              name,
-              targs.map(t => mono_monomorphize_value_type(state, dctx, t)),
-            )
-          } else {
-            InterfaceType(fun, [])
-          }
-        None =>
+      if replacement is Some(fun) {
+        if fun.uid() == name.uid() {
           InterfaceType(
             name,
             targs.map(t => mono_monomorphize_value_type(state, dctx, t)),
           )
+        } else {
+          InterfaceType(fun, [])
+        }
+      } else {
+        InterfaceType(
+          name,
+          targs.map(t => mono_monomorphize_value_type(state, dctx, t)),
+        )
       }
     }
     PromptType(answer) =>

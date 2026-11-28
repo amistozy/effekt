@@ -84,13 +84,12 @@ fn CallSite::CallSite(
 
 ///|
 fn CallSite::body_size(self : CallSite) -> Int32 {
-  match self.body_size {
-    Some(n) => n
-    None => {
-      let n = self.callee.body.size()
-      self.body_size = Some(n)
-      n
-    }
+  if self.body_size is Some(n) {
+    n
+  } else {
+    let n = self.callee.body.size()
+    self.body_size = Some(n)
+    n
   }
 }
 
@@ -231,25 +230,28 @@ fn Normalizer::usage_of(self : Normalizer, id : Sym) -> Usage {
 /// Upstream's `isRecursive`: without information a definition counts as
 /// recursive, since reducing it might diverge.
 fn Normalizer::is_recursive(self : Normalizer, id : Sym) -> Bool {
-  match self.usage.get(id.uid()) {
-    Some(usage) => usage == Recursive
-    None => true
+  if self.usage.get(id.uid()) is Some(usage) {
+    usage == Recursive
+  } else {
+    true
   }
 }
 
 ///|
 fn Normalizer::is_once(self : Normalizer, id : Sym) -> Bool {
-  match self.usage.get(id.uid()) {
-    Some(usage) => usage == Once
-    None => false
+  if self.usage.get(id.uid()) is Some(usage) {
+    usage == Once
+  } else {
+    false
   }
 }
 
 ///|
 fn Normalizer::is_unused(self : Normalizer, id : Sym) -> Bool {
-  match self.usage.get(id.uid()) {
-    Some(usage) => usage == Never
-    None => true
+  if self.usage.get(id.uid()) is Some(usage) {
+    usage == Never
+  } else {
+    true
   }
 }
 
@@ -303,13 +305,13 @@ fn Normalizer::active_block(
     BlockLit(lit) => Known(BlockLit(lit), None)
     New(implementation) => Known(New(implementation), None)
     BlockVar(bv) =>
-      match ctx.blocks.get(bv.id.uid()) {
-        Some(known) =>
-          match known {
-            BlockLit(_) | New(_) | Unbox(_) => Known(known, Some(bv))
-            _ => Unknown(bv)
-          }
-        None => Unknown(bv)
+      if ctx.blocks.get(bv.id.uid()) is Some(known) {
+        match known {
+          BlockLit(_) | New(_) | Unbox(_) => Known(known, Some(bv))
+          _ => Unknown(bv)
+        }
+      } else {
+        Unknown(bv)
       }
     Unbox(expr) =>
       match self.active_expr(expr, ctx) {
@@ -388,10 +390,7 @@ fn Normalizer::used_once(
   once_limit : Int32?,
 ) -> Bool {
   self.is_once(callee.id) &&
-  (match once_limit {
-    Some(limit) => site.body_size() <= limit
-    None => true
-  }) &&
+  (if once_limit is Some(limit) { site.body_size() <= limit } else { true }) &&
   !self.moves_a_scope_into_a_prompt(site, ctx)
 }
 
@@ -520,22 +519,17 @@ fn dead_branches(known : Map[Int32, Expr], body : Stmt) -> Int32 {
                     dead += clause.body.size()
                   }
                 }
-                match selected {
-                  Some(clause) => {
-                    acc += dead
-                    if default is Some(d) {
-                      acc += d.size()
-                    }
-                    continue clause.body.body
+                if selected is Some(clause) {
+                  acc += dead
+                  if default is Some(d) {
+                    acc += d.size()
                   }
-                  None =>
-                    match default {
-                      Some(d) => {
-                        acc += dead
-                        continue d
-                      }
-                      None => return acc + dead
-                    }
+                  continue clause.body.body
+                } else if default is Some(d) {
+                  acc += dead
+                  continue d
+                } else {
+                  return acc + dead
                 }
               }
               _ => return acc
@@ -557,27 +551,26 @@ fn Normalizer::should_inline(
 ) -> Bool raise EffektError {
   match self.policy {
     Unique(threshold) =>
-      match site.bound_by {
-        // an anonymous callee cannot be recursive (it has no name)
-        None => site.bargs.any(b => b is BlockLit(_))
-        Some(callee) =>
-          !self.is_recursive(callee.id) &&
-          (self.is_once(callee.id) || site.body_size() <= threshold)
+      if site.bound_by is Some(callee) {
+        !self.is_recursive(callee.id) &&
+        (self.is_once(callee.id) || site.body_size() <= threshold)
+      } else {
+        site.bargs.any(b => b is BlockLit(_))
       }
     Default(threshold, once_limit, carrying_limit) =>
-      match site.bound_by {
-        None => has_known_block_arg(site)
-        Some(callee) =>
-          // 1) never inline recursive identifiers
-          !self.is_recursive(callee.id) &&
-          // 2) a callee used only once is tried first
-          (
-            self.used_once(callee, site, ctx, once_limit) ||
-            // 3) or the call carries an operation to its handler
-            self.carries_an_operation_to_its_handler(site, ctx, carrying_limit) ||
-            // 4) otherwise inline if affordable
-            self.affordable(site, ctx, threshold)
-          )
+      if site.bound_by is Some(callee) {
+        // 1) never inline recursive identifiers
+        !self.is_recursive(callee.id) &&
+        // 2) a callee used only once is tried first
+        (
+          self.used_once(callee, site, ctx, once_limit) ||
+          // 3) or the call carries an operation to its handler
+          self.carries_an_operation_to_its_handler(site, ctx, carrying_limit) ||
+          // 4) otherwise inline if affordable
+          self.affordable(site, ctx, threshold)
+        )
+      } else {
+        has_known_block_arg(site)
       }
   }
 }
@@ -674,9 +667,10 @@ fn Normalizer::rewrite_stmt(
             ctx,
           ) => {
           // a block used more than once uses its free variables more than once
-          let block_usage = match bound_by {
-            Some(bv) => self.usage_of(bv.id)
-            None => Once
+          let block_usage = if bound_by is Some(bv) {
+            self.usage_of(bv.id)
+          } else {
+            Once
           }
           if block_usage == Many {
             for v in lit.free().free_ids() {
@@ -702,11 +696,22 @@ fn Normalizer::rewrite_stmt(
     Invoke(callee, method, method_tpe, targs, vargs, bargs) =>
       match self.active_block(callee, ctx) {
         Known(New(implementation), bound_by) =>
-          match self.select_operation(implementation, method) {
-            Some(jump) =>
-              match jump.body {
-                // an operation that only forwards to a lifted method
-                App(_, _, _, _) =>
+          if self.select_operation(implementation, method) is Some(jump) {
+            match jump.body {
+              // an operation that only forwards to a lifted method
+              App(_, _, _, _) =>
+                self.reduce(
+                  jump,
+                  targs,
+                  vargs.map(arg => self.rewrite_expr(arg, ctx)),
+                  bargs.map(arg => self.rewrite_block(arg, ctx)),
+                  ctx,
+                )
+              _ =>
+                if self.should_inline(
+                    CallSite(jump, bound_by, vargs, bargs),
+                    ctx,
+                  ) {
                   self.reduce(
                     jump,
                     targs,
@@ -714,40 +719,28 @@ fn Normalizer::rewrite_stmt(
                     bargs.map(arg => self.rewrite_block(arg, ctx)),
                     ctx,
                   )
-                _ =>
-                  if self.should_inline(
-                      CallSite(jump, bound_by, vargs, bargs),
-                      ctx,
-                    ) {
-                    self.reduce(
-                      jump,
-                      targs,
-                      vargs.map(arg => self.rewrite_expr(arg, ctx)),
-                      bargs.map(arg => self.rewrite_block(arg, ctx)),
-                      ctx,
-                    )
-                  } else {
-                    Invoke(
-                      Block::New(implementation),
-                      method,
-                      method_tpe,
-                      targs,
-                      vargs.map(arg => self.rewrite_expr(arg, ctx)),
-                      bargs.map(arg => self.rewrite_block(arg, ctx)),
-                    )
-                  }
-              }
+                } else {
+                  Invoke(
+                    Block::New(implementation),
+                    method,
+                    method_tpe,
+                    targs,
+                    vargs.map(arg => self.rewrite_expr(arg, ctx)),
+                    bargs.map(arg => self.rewrite_block(arg, ctx)),
+                  )
+                }
+            }
             // upstream fails here; falling back keeps an invoke we cannot
             // resolve an invoke
-            None =>
-              Invoke(
-                Block::New(implementation),
-                method,
-                method_tpe,
-                targs,
-                vargs.map(arg => self.rewrite_expr(arg, ctx)),
-                bargs.map(arg => self.rewrite_block(arg, ctx)),
-              )
+          } else {
+            Invoke(
+              Block::New(implementation),
+              method,
+              method_tpe,
+              targs,
+              vargs.map(arg => self.rewrite_expr(arg, ctx)),
+              bargs.map(arg => self.rewrite_block(arg, ctx)),
+            )
           }
         normalized =>
           Invoke(
@@ -771,23 +764,19 @@ fn Normalizer::rewrite_stmt(
               selected = Some(clause.body)
             }
           }
-          match selected {
-            Some(clause) => {
-              let result = self.reduce(
-                clause,
-                targs,
-                vargs.map(arg => self.rewrite_expr(arg, ctx)),
-                [],
-                ctx,
-              )
-              self.rewrite_stmt(result, ctx)
-            }
-            None =>
-              match default {
-                Some(d) => self.rewrite_stmt(d, ctx)
-                None =>
-                  self.normalize_match(scrutinee, tpe, clauses, default, ctx)
-              }
+          if selected is Some(clause) {
+            let result = self.reduce(
+              clause,
+              targs,
+              vargs.map(arg => self.rewrite_expr(arg, ctx)),
+              [],
+              ctx,
+            )
+            self.rewrite_stmt(result, ctx)
+          } else if default is Some(d) {
+            self.rewrite_stmt(d, ctx)
+          } else {
+            self.normalize_match(scrutinee, tpe, clauses, default, ctx)
           }
         }
         _ => self.normalize_match(scrutinee, tpe, clauses, default, ctx)

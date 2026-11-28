@@ -23,10 +23,10 @@ test "renamer: freshens a binder and its references" {
     _ => abort("expected a single returned variable")
   }
   // and the renaming is recorded
-  match renamings.get(x2.uid()) {
-    Some(original) =>
-      assert_eq(original.uid(), x.uid(), msg="the fresh symbol maps back")
-    None => abort("expected the fresh symbol to be recorded")
+  if renamings.get(x2.uid()) is Some(original) {
+    assert_eq(original.uid(), x.uid(), msg="the fresh symbol maps back")
+  } else {
+    abort("expected the fresh symbol to be recorded")
   }
 }
 

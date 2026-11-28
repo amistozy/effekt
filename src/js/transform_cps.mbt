@@ -635,9 +635,10 @@ fn maintain_direct_style(
   body : @cps.Stmt,
   ctx : TransformerContext,
 ) -> @cps.Stmt raise EffektError {
-  let outer = match ctx.metacont {
-    Some(m) => m
-    None => internal_error("Metacontinuation missing...")
+  let outer = if ctx.metacont is Some(m) {
+    m
+  } else {
+    internal_error("Metacontinuation missing...")
   }
   let metaconts : Map[Int32, @cps.MetaCont] = Map([])
   metaconts.set(ks.uid(), @cps.MetaCont(outer))
@@ -796,9 +797,10 @@ fn can_be_direct(
       can_be_direct(k, thn, ctx) && can_be_direct(k, els, ctx)
     @cps.Stmt::Match(_scrutinee, clauses, default) => {
       let clauses_ok = clauses.all(c => can_be_direct(k, c.body, ctx))
-      let default_ok = match default {
-        Some(body) => can_be_direct(k, body, ctx)
-        None => true
+      let default_ok = if default is Some(body) {
+        can_be_direct(k, body, ctx)
+      } else {
+        true
       }
       clauses_ok && default_ok
     }
@@ -978,9 +980,10 @@ fn to_js_stmt(
     // [[ let k(x, ks) = ...; if (...) jump k(42, ks2) else jump k(10, ks3) ]] =
     //    let x; if (...) { x = 42; ks = ks2 } else { x = 10; ks = ks3 } ...
     @cps.Stmt::LetCont(id, binding, body2) => {
-      let direct_ok = match ctx.direct_style {
-        Some(info) => !body2.occurs(info.k)
-        None => true
+      let direct_ok = if ctx.direct_style is Some(info) {
+        !body2.occurs(info.k)
+      } else {
+        true
       }
       if can_be_direct(id, body2, ctx) && direct_ok {
         let params = binding.results
@@ -1097,163 +1100,162 @@ fn to_js_stmt(
           ])
       }
     @cps.Stmt::App(callee, vargs, bargs, ks, k) =>
-      match recursive_info_of(callee, ctx) {
-        Some(info) =>
-          {
-            run: k2 => {
-              let stmts : Array[Stmt] = []
-              stmts.push(raw_stmt("/* prepare call */"))
-              info.used.jumped.val = true
+      if recursive_info_of(callee, ctx) is Some(info) {
+        {
+          run: k2 => {
+            let stmts : Array[Stmt] = []
+            stmts.push(raw_stmt("/* prepare call */"))
+            info.used.jumped.val = true
 
-              // We need to create temporaries for all free variables that appear
-              // in arguments
-              let mut free_in_args = @cps.Variables::empty()
-              for v in vargs {
-                free_in_args = free_in_args.union(v.free())
-              }
-              for b in bargs {
-                free_in_args = free_in_args.union(b.free())
-              }
+            // We need to create temporaries for all free variables that appear
+            // in arguments
+            let mut free_in_args = @cps.Variables::empty()
+            for v in vargs {
+              free_in_args = free_in_args.union(v.free())
+            }
+            for b in bargs {
+              free_in_args = free_in_args.union(b.free())
+            }
 
-              // Only compute the free variables of the continuation if it is not
-              // a continuation variable
-              let (is_tail_call, free_in_k) = match k {
-                @cps.Cont::ContVar(kid) =>
-                  (
-                    kid.uid() == info.k.uid() && ks.id.uid() == info.ks.uid(),
-                    @cps.Variables::empty(),
-                  )
-                _ => (false, k.free())
-              }
-              let all_free_vars = free_in_args.union(free_in_k)
-              let needs_ks_tmp = all_free_vars.contains(info.ks)
+            // Only compute the free variables of the continuation if it is not
+            // a continuation variable
+            let (is_tail_call, free_in_k) = match k {
+              @cps.Cont::ContVar(kid) =>
+                (
+                  kid.uid() == info.k.uid() && ks.id.uid() == info.ks.uid(),
+                  @cps.Variables::empty(),
+                )
+              _ => (false, k.free())
+            }
+            let all_free_vars = free_in_args.union(free_in_k)
+            let needs_ks_tmp = all_free_vars.contains(info.ks)
 
-              // Create temporaries for the parameters that are used in the
-              // arguments or in the continuation
-              let values : Map[Int32, @cps.Expr] = Map([])
-              for param in info.vparams + info.bparams {
-                if all_free_vars.contains(param) {
-                  let tmp = fresh_sym("tmp_\{param.name().name}")
+            // Create temporaries for the parameters that are used in the
+            // arguments or in the continuation
+            let values : Map[Int32, @cps.Expr] = Map([])
+            for param in info.vparams + info.bparams {
+              if all_free_vars.contains(param) {
+                let tmp = fresh_sym("tmp_\{param.name().name}")
+                stmts.push(
+                  Const(PatternVariable(name_def(tmp)), name_ref(param)),
+                )
+                values.set(param.uid(), @cps.Expr::ValueVar(tmp))
+              }
+            }
+
+            let tmp_ks = if needs_ks_tmp {
+              let tmp = fresh_sym("tmp_ks")
+              stmts.push(
+                Const(PatternVariable(name_def(tmp)), name_ref(info.ks)),
+              )
+              Some(tmp)
+            } else {
+              None
+            }
+
+            // For non-tail calls we need a continuation temporary if this is
+            // not a simple variable renaming
+            let tmp_k = if !is_tail_call {
+              match k {
+                @cps.Cont::ContVar(kid) if kid.uid() != info.k.uid() => None
+                _ => {
+                  let tmp = fresh_sym("tmp_k")
                   stmts.push(
-                    Const(PatternVariable(name_def(tmp)), name_ref(param)),
+                    Const(PatternVariable(name_def(tmp)), name_ref(info.k)),
                   )
-                  values.set(param.uid(), @cps.Expr::ValueVar(tmp))
+                  Some(tmp)
                 }
               }
+              // For tail calls, only create a temporary if `k1` appears in the
+              // arguments
+            } else if free_in_args.contains(info.k) {
+              let tmp = fresh_sym("tmp_k")
+              stmts.push(
+                Const(PatternVariable(name_def(tmp)), name_ref(info.k)),
+              )
+              Some(tmp)
+            } else {
+              None
+            }
 
-              let tmp_ks = if needs_ks_tmp {
-                let tmp = fresh_sym("tmp_ks")
-                stmts.push(
-                  Const(PatternVariable(name_def(tmp)), name_ref(info.ks)),
-                )
-                Some(tmp)
-              } else {
-                None
-              }
+            // Prepare the substitution
+            let conts : Map[Int32, @cps.Cont] = Map([])
+            if tmp_k is Some(t) {
+              conts.set(info.k.uid(), @cps.Cont::ContVar(t))
+            }
+            let metaconts : Map[Int32, @cps.MetaCont] = Map([])
+            if tmp_ks is Some(t) {
+              metaconts.set(info.ks.uid(), @cps.MetaCont(t))
+            }
+            let blocks : Map[Int32, @cps.Block] = Map([])
+            let subst = @cps.Substitution(values, blocks, conts, metaconts)
 
-              // For non-tail calls we need a continuation temporary if this is
-              // not a simple variable renaming
-              let tmp_k = if !is_tail_call {
-                match k {
-                  @cps.Cont::ContVar(kid) if kid.uid() != info.k.uid() => None
-                  _ => {
-                    let tmp = fresh_sym("tmp_k")
-                    stmts.push(
-                      Const(PatternVariable(name_def(tmp)), name_ref(info.k)),
-                    )
-                    Some(tmp)
-                  }
-                }
-                // For tail calls, only create a temporary if `k1` appears in the
-                // arguments
-              } else if free_in_args.contains(info.k) {
-                let tmp = fresh_sym("tmp_k")
-                stmts.push(
-                  Const(PatternVariable(name_def(tmp)), name_ref(info.k)),
-                )
-                Some(tmp)
-              } else {
-                None
+            // Update the continuation if this is not a tail call
+            if !is_tail_call {
+              match k {
+                @cps.Cont::ContVar(kid) if kid.uid() != info.k.uid() =>
+                  stmts.push(Assign(name_ref(info.k), name_ref(kid)))
+                _ =>
+                  stmts.push(
+                    Assign(
+                      name_ref(info.k),
+                      to_js_cont(@cps.substitute_cont(k, subst), ctx),
+                    ),
+                  )
               }
+            }
 
-              // Prepare the substitution
-              let conts : Map[Int32, @cps.Cont] = Map([])
-              if tmp_k is Some(t) {
-                conts.set(info.k.uid(), @cps.Cont::ContVar(t))
-              }
-              let metaconts : Map[Int32, @cps.MetaCont] = Map([])
-              if tmp_ks is Some(t) {
-                metaconts.set(info.ks.uid(), @cps.MetaCont(t))
-              }
-              let blocks : Map[Int32, @cps.Block] = Map([])
-              let subst = @cps.Substitution(values, blocks, conts, metaconts)
-
-              // Update the continuation if this is not a tail call
-              if !is_tail_call {
-                match k {
-                  @cps.Cont::ContVar(kid) if kid.uid() != info.k.uid() =>
-                    stmts.push(Assign(name_ref(info.k), name_ref(kid)))
-                  _ =>
-                    stmts.push(
-                      Assign(
-                        name_ref(info.k),
-                        to_js_cont(@cps.substitute_cont(k, subst), ctx),
-                      ),
-                    )
-                }
-              }
-
-              // Assign the substituted arguments
-              for i in 0..<info.vparams.length().min(vargs.length()) {
-                stmts.push(
-                  Assign(
-                    name_ref(info.vparams[i]),
-                    to_js_cps_expr(@cps.substitute_expr(vargs[i], subst), ctx),
-                  ),
-                )
-              }
-              for i in 0..<info.bparams.length().min(bargs.length()) {
-                stmts.push(
-                  Assign(
-                    name_ref(info.bparams[i]),
-                    argument_to_js(@cps.substitute_block(bargs[i], subst), ctx),
-                  ),
-                )
-              }
-
-              // Restore the metacontinuation if needed
-              if needs_ks_tmp {
-                if tmp_ks is Some(t) {
-                  stmts.push(Assign(name_ref(info.ks), name_ref(t)))
-                }
-              }
-
-              let jump = Continue(Some(unique_name(info.label)))
-              stmts.append(k2([jump]))
-              stmts
-            },
-          }
-        None =>
-          pure([
-            Return(
-              // Upstream `maybeThunking`: a call in tail position of a *function*
-              // body returns a thunk, which the toplevel trampoline (`RUN_TOPLEVEL`,
-              // `TRAMPOLINE`) invokes. That is what keeps mutual recursion between
-              // nested and enclosing functions (`issue1515`) off the JS stack.
-              maybe_thunking_expr(
-                ctx,
-                call(
-                  to_js_block_expr(callee, ctx),
-                  vargs.map(v => to_js_cps_expr(v, ctx)) +
-                  bargs.map(b => argument_to_js(b, ctx)) +
-                  [
-                    to_js_metacont(ks, ctx),
-                    requiring_thunk(ctx, c => to_js_cont(k, c)),
-                  ],
+            // Assign the substituted arguments
+            for i in 0..<info.vparams.length().min(vargs.length()) {
+              stmts.push(
+                Assign(
+                  name_ref(info.vparams[i]),
+                  to_js_cps_expr(@cps.substitute_expr(vargs[i], subst), ctx),
                 ),
+              )
+            }
+            for i in 0..<info.bparams.length().min(bargs.length()) {
+              stmts.push(
+                Assign(
+                  name_ref(info.bparams[i]),
+                  argument_to_js(@cps.substitute_block(bargs[i], subst), ctx),
+                ),
+              )
+            }
+
+            // Restore the metacontinuation if needed
+            if needs_ks_tmp {
+              if tmp_ks is Some(t) {
+                stmts.push(Assign(name_ref(info.ks), name_ref(t)))
+              }
+            }
+
+            let jump = Continue(Some(unique_name(info.label)))
+            stmts.append(k2([jump]))
+            stmts
+          },
+        }
+      } else {
+        pure([
+          Return(
+            // Upstream `maybeThunking`: a call in tail position of a *function*
+            // body returns a thunk, which the toplevel trampoline (`RUN_TOPLEVEL`,
+            // `TRAMPOLINE`) invokes. That is what keeps mutual recursion between
+            // nested and enclosing functions (`issue1515`) off the JS stack.
+            maybe_thunking_expr(
+              ctx,
+              call(
+                to_js_block_expr(callee, ctx),
+                vargs.map(v => to_js_cps_expr(v, ctx)) +
+                bargs.map(b => argument_to_js(b, ctx)) +
+                [
+                  to_js_metacont(ks, ctx),
+                  requiring_thunk(ctx, c => to_js_cont(k, c)),
+                ],
               ),
             ),
-          ])
+          ),
+        ])
       }
     @cps.Stmt::Invoke(callee, method, vargs, bargs, ks, k) =>
       pure([

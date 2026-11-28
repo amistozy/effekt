@@ -225,14 +225,16 @@ test "1 + 2 : Int" {
   )
   let module = module_of([add_def, x_def])
   run_typecheck(module, ctx)
-  match ctx.value_type_of(x_def.uid) {
-    Some(t) => assert_true(t == @symbols.t_int())
-    None => fail("no type inferred for x")
+  if ctx.value_type_of(x_def.uid) is Some(t) {
+    assert_true(t == @symbols.t_int())
+  } else {
+    fail("no type inferred for x")
   }
   // the call itself is annotated with its type
-  match ctx.value_type_of(call.uid) {
-    Some(t) => assert_true(t == @symbols.t_int())
-    None => fail("no type inferred for the call")
+  if ctx.value_type_of(call.uid) is Some(t) {
+    assert_true(t == @symbols.t_int())
+  } else {
+    fail("no type inferred for the call")
   }
 }
 
@@ -381,9 +383,10 @@ test "pure function has empty effect" {
   )
   run_typecheck(module_of([f_def]), ctx)
   assert_false(ctx.has_errors())
-  match ctx.effects_of(f_def.uid) {
-    Some(effs) => assert_true(effs.is_empty())
-    None => fail("no effects inferred for f")
+  if ctx.effects_of(f_def.uid) is Some(effs) {
+    assert_true(effs.is_empty())
+  } else {
+    fail("no effects inferred for f")
   }
 }
 
@@ -410,9 +413,8 @@ test "declared effects flow through calls" {
     effects: @symbols.Effects::empty(),
     interface: exc_sym,
   })
-  match exc_sym {
-    @symbols.Sym::Interface(i) => i.operations = [raise_sym]
-    _ => ()
+  if exc_sym is @symbols.Sym::Interface(i) {
+    i.operations = [raise_sym]
   }
   let exc = @symbols.BlockType::InterfaceType(exc_sym, [])
   // def f(): Unit / {Exc} = raise("boom")
@@ -512,12 +514,11 @@ test "declared effects flow through calls" {
   )
   run_typecheck(module_of([f_def, g_def]), ctx)
   assert_false(ctx.has_errors())
-  match ctx.effects_of(g_def.uid) {
-    Some(effs) => {
-      assert_eq(effs.distinct().size(), 1)
-      assert_true(@symbols.same_type(effs.to_list()[0], exc))
-    }
-    None => fail("no effects inferred for g")
+  if ctx.effects_of(g_def.uid) is Some(effs) {
+    assert_eq(effs.distinct().size(), 1)
+    assert_true(@symbols.same_type(effs.to_list()[0], exc))
+  } else {
+    fail("no effects inferred for g")
   }
   // the capability for Exc is passed to the call of f
   assert_eq(ctx.capability_arguments_of(f_call.uid).length(), 1)
@@ -631,9 +632,8 @@ test "effect operation call gets a capability" {
     effects: @symbols.Effects::empty(),
     interface: exc_sym,
   })
-  match exc_sym {
-    @symbols.Sym::Interface(i) => i.operations = [raise_sym]
-    _ => ()
+  if exc_sym is @symbols.Sym::Interface(i) {
+    i.operations = [raise_sym]
   }
   let exc = @symbols.BlockType::InterfaceType(exc_sym, [])
   // def f(): Unit / {Exc} = raise("boom")
@@ -684,13 +684,14 @@ test "effect operation call gets a capability" {
   // the type arguments and the capability receiver are recorded for
   // ExplicitCapabilities
   assert_true(ctx.capability_receiver_of(do_node.uid) is Some(_))
-  match ctx.capability_receiver_of(do_node.uid) {
-    Some(cap) =>
-      match @typer.capability_type(cap) {
-        Some(t) => assert_true(@symbols.same_type(t, exc))
-        None => fail("capability has no type")
-      }
-    None => fail("no capability receiver")
+  if ctx.capability_receiver_of(do_node.uid) is Some(cap) {
+    if @typer.capability_type(cap) is Some(t) {
+      assert_true(@symbols.same_type(t, exc))
+    } else {
+      fail("capability has no type")
+    }
+  } else {
+    fail("no capability receiver")
   }
 }
 
@@ -744,9 +745,8 @@ test "non-exhaustive match is reported" {
     ],
     tpe: option_sym,
   })
-  match option_sym {
-    @symbols.Sym::DataType(d) => d.constructors = [none_sym, some_sym]
-    _ => ()
+  if option_sym is @symbols.Sym::DataType(d) {
+    d.constructors = [none_sym, some_sym]
   }
   let option_type = @symbols.ValueType::ValueTypeApp(option_sym, [])
   // extern def mk(): Option
@@ -1007,9 +1007,10 @@ fn run_frontend(
       $|\{rendered.join("\n")}
     fail(message)
   }
-  match rewritten {
-    Some(t) => t
-    None => fail("unbox inference did not return a tree")
+  if rewritten is Some(t) {
+    t
+  } else {
+    fail("unbox inference did not return a tree")
   }
 }
 
@@ -1064,9 +1065,10 @@ test "a method call on a value keeps its shape and is desugared later" {
               assert_eq(vargs.length(), 0)
               assert_eq(bargs.length(), 0)
               // the resolution recorded the function on the target
-              match ctx.symbol_of(id.uid) {
-                Some(sym) => assert_eq(sym.name().name, "show")
-                None => fail("the typer did not resolve the method call")
+              if ctx.symbol_of(id.uid) is Some(sym) {
+                assert_eq(sym.name().name, "show")
+              } else {
+                fail("the typer did not resolve the method call")
               }
             }
             _ => fail("expected the method call to be kept")
@@ -1188,15 +1190,17 @@ test "overload resolution retries and picks the second candidate" {
   )
   run_typecheck(module_of([bool_def, int_def, wrap_def, y_def]), ctx)
   // the failing candidate is skipped and the successful one is annotated
-  match ctx.symbol_of(show_ref.uid) {
-    Some(s) => assert_true(s == int_show)
-    None => fail("no symbol for the call")
+  if ctx.symbol_of(show_ref.uid) is Some(s) {
+    assert_true(s == int_show)
+  } else {
+    fail("no symbol for the call")
   }
   // ... and the enclosing call still type checks (its verdict is not poisoned
   // by the failing candidate of the nested overload resolution)
-  match ctx.value_type_of(outer.uid) {
-    Some(t) => assert_true(t == @symbols.t_string())
-    None => fail("no type for the outer call")
+  if ctx.value_type_of(outer.uid) is Some(t) {
+    assert_true(t == @symbols.t_string())
+  } else {
+    fail("no type for the outer call")
   }
 }
 
@@ -1229,9 +1233,10 @@ test "generic extern is instantiated with an inferred type argument" {
     @source.DefKind::ValDef(id_def(ctx, "v", v_sym), None, return_of(call)),
   )
   run_typecheck(module_of([id_extern, v_def]), ctx)
-  match ctx.value_type_of(call.uid) {
-    Some(t) => assert_true(t == @symbols.t_int())
-    None => fail("no type inferred for the call")
+  if ctx.value_type_of(call.uid) is Some(t) {
+    assert_true(t == @symbols.t_int())
+  } else {
+    fail("no type inferred for the call")
   }
   // the inferred type argument is recorded for ExplicitCapabilities
   let targs = ctx.type_arguments_of(call.uid)
@@ -1278,9 +1283,10 @@ test "a rigid type parameter is passed to a generic function" {
     return_of(call),
   )
   run_typecheck(module_of([show_def, describe_def]), ctx)
-  match ctx.value_type_of(call.uid) {
-    Some(t) => assert_true(t == @symbols.t_string())
-    None => fail("no type inferred for the show call")
+  if ctx.value_type_of(call.uid) is Some(t) {
+    assert_true(t == @symbols.t_string())
+  } else {
+    fail("no type inferred for the show call")
   }
 }
 
@@ -1370,9 +1376,10 @@ test "method call is desugared even when the driver drops the unboxed tree" {
   let module = module_of([show_def, println_def, main_def])
   run_typecheck_dropping_unbox(module, ctx)
   // the call is annotated with its type (the uid is preserved by the rewrite)
-  match ctx.value_type_of(method_call.uid) {
-    Some(t) => assert_true(t == @symbols.t_string())
-    None => fail("no type inferred for the desugared method call")
+  if ctx.value_type_of(method_call.uid) is Some(t) {
+    assert_true(t == @symbols.t_string())
+  } else {
+    fail("no type inferred for the desugared method call")
   }
   // The typer no longer rebuilds the tree: it records the resolved symbol on the
   // node the driver holds, and `ExplicitCapabilities` desugars from it — so a
@@ -1425,9 +1432,8 @@ test "Nothing coerces to the expected type" {
     effects: @symbols.Effects::empty(),
     interface: e_sym,
   })
-  match e_sym {
-    @symbols.Sym::Interface(i) => i.operations = [raise_sym]
-    _ => ()
+  if e_sym is @symbols.Sym::Interface(i) {
+    i.operations = [raise_sym]
   }
   let e = @symbols.BlockType::InterfaceType(e_sym, [])
   // def f(y: Int): Int / E = if (y == 0) do raise("boom") else y
@@ -1502,15 +1508,15 @@ test "Nothing coerces to the expected type" {
     ),
   )
   run_typecheck(module_of([f_def]), ctx)
-  match ctx.value_type_of(if_term.uid) {
-    Some(t) => assert_true(t == @symbols.t_int())
-    None => fail("no type inferred for the if")
+  if ctx.value_type_of(if_term.uid) is Some(t) {
+    assert_true(t == @symbols.t_int())
+  } else {
+    fail("no type inferred for the if")
   }
-  match ctx.effects_of(f_def.uid) {
-    Some(effs) => {
-      assert_eq(effs.distinct().size(), 1)
-      assert_true(@symbols.same_type(effs.to_list()[0], e))
-    }
-    None => fail("no effects inferred for f")
+  if ctx.effects_of(f_def.uid) is Some(effs) {
+    assert_eq(effs.distinct().size(), 1)
+    assert_true(@symbols.same_type(effs.to_list()[0], e))
+  } else {
+    fail("no effects inferred for f")
   }
 }

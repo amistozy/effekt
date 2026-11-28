@@ -270,12 +270,12 @@ fn pm_compile(
     PMPatterns(patterns) => {
       // (2) Choose the variable to split on
       let scrutinee = pm_branching_heuristic(patterns, normalized)
-      let scrutinee_pattern = match patterns.get(scrutinee.id.uid()) {
-        Some(vp) => vp.pattern
-        None =>
-          raise EffektError::Internal(
-            "Pattern matching: the scrutinee is not among the patterns.",
-          )
+      let scrutinee_pattern = if patterns.get(scrutinee.id.uid()) is Some(vp) {
+        vp.pattern
+      } else {
+        raise EffektError::Internal(
+          "Pattern matching: the scrutinee is not among the patterns.",
+        )
       }
       match scrutinee_pattern {
         // (3a) Match on a literal
@@ -367,12 +367,12 @@ fn pm_split_on_literal(
           )
         }
       _ => {
-        match pm_finite_literals(lit_tpe) {
-          Some(values) =>
-            if values.any(b => !variants.any(w => pm_literal_equal(w, b))) {
-              defaults.push(c)
-            }
-          None => defaults.push(c)
+        if pm_finite_literals(lit_tpe) is Some(values) {
+          if values.any(b => !variants.any(w => pm_literal_equal(w, b))) {
+            defaults.push(c)
+          }
+        } else {
+          defaults.push(c)
         }
         for clauses in clauses_for {
           clauses.push(c)
@@ -391,13 +391,13 @@ fn pm_split_on_literal(
       LBool(true) => If(scrutinee.to_expr(), thn, els)
       LBool(false) => If(scrutinee.to_expr(), els, thn)
       _ => {
-        let eq_fun = match eq {
-          Some(e) => e
-          None =>
-            raise EffektError::Internal(
-              "Pattern matching: cannot compile literal patterns without an equality function. " +
-              "Call `set_pattern_equality_functions` with the prelude's `infixEq` overloads.",
-            )
+        let eq_fun = if eq is Some(e) {
+          e
+        } else {
+          raise EffektError::Internal(
+            "Pattern matching: cannot compile literal patterns without an equality function. " +
+            "Call `set_pattern_equality_functions` with the prelude's `infixEq` overloads.",
+          )
         }
         If(
           eq_fun.pm_apply(scrutinee.to_expr(), Literal(value, lit_tpe)),
@@ -504,18 +504,20 @@ fn pm_split_on_tag(
         ]
         conds.append(rest_conds)
         let cl = PMClause(conds, c.label, c.targs, c.args)
-        match clauses_for.get(constructor.uid()) {
-          Some(list) => list.push(cl)
-          None => clauses_for.set(constructor.uid(), [cl])
+        if clauses_for.get(constructor.uid()) is Some(list) {
+          list.push(cl)
+        } else {
+          clauses_for.set(constructor.uid(), [cl])
         }
       }
       _ => {
         // Clauses that don't match on that var are duplicated.
         // So we want to choose our branching heuristic to minimize this.
         for v in variants {
-          match clauses_for.get(v.uid()) {
-            Some(list) => list.push(c)
-            None => clauses_for.set(v.uid(), [c])
+          if clauses_for.get(v.uid()) is Some(list) {
+            list.push(c)
+          } else {
+            clauses_for.set(v.uid(), [c])
           }
         }
         // only if the variants do not cover the data type, add a default!
@@ -571,11 +573,10 @@ fn pm_branching_heuristic(
       best = Some(vp.variable)
     }
   }
-  match best {
-    Some(v) => v
-    None =>
-      raise EffektError::Internal("Pattern matching: no patterns to split on.")
+  guard best is Some(v) else {
+    raise EffektError::Internal("Pattern matching: no patterns to split on.")
   }
+  v
 }
 
 // ---------------------------------------------------------------------------

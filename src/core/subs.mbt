@@ -372,16 +372,16 @@ pub fn substitute_block(
 ) -> Block raise EffektError {
   match b {
     BlockVar(bv) =>
-      match subst.blocks.get(bv.id.uid()) {
-        Some(replacement) => replacement
-        None =>
-          BlockVar(
-            BlockVar::BlockVar(
-              bv.id,
-              substitute_block_type(bv.annotated_tpe, subst),
-              substitute_captures(bv.annotated_capt, subst),
-            ),
-          )
+      if subst.blocks.get(bv.id.uid()) is Some(replacement) {
+        replacement
+      } else {
+        BlockVar(
+          BlockVar::BlockVar(
+            bv.id,
+            substitute_block_type(bv.annotated_tpe, subst),
+            substitute_captures(bv.annotated_capt, subst),
+          ),
+        )
       }
     BlockLit(lit) => BlockLit(substitute_block_lit(lit, subst))
     Unbox(pure) => Unbox(substitute_expr(pure, subst))
@@ -396,9 +396,10 @@ pub fn substitute_expr(
 ) -> Expr raise EffektError {
   match e {
     ValueVar(id, annotated_tpe) =>
-      match subst.values.get(id.uid()) {
-        Some(replacement) => replacement
-        None => ValueVar(id, substitute_value_type(annotated_tpe, subst))
+      if subst.values.get(id.uid()) is Some(replacement) {
+        replacement
+      } else {
+        ValueVar(id, substitute_value_type(annotated_tpe, subst))
       }
     Literal(value, annotated_tpe) =>
       Literal(value, substitute_value_type(annotated_tpe, subst))

@@ -155,46 +155,45 @@ pub fn Loader::load_tree(
   ctx : Context,
   parse : (Source, Context) -> ModuleDecl? raise EffektError,
 ) -> ModuleDecl raise EffektError {
-  match self.trees.get(path) {
-    Some(t) => t
-    None => {
-      let located = self.locate(path)
-      if located is None {
-        ctx.abort(
-          Span::missing(),
-          "Could not find module '\{path}' in include path.",
-        )
-      }
-      let (file, root) = located.unwrap()
-      let raw = read_file(file).unwrap_or("")
-      // A literate module (`.effekt.md`) is the program its code fences
-      // contain, at the lines of the markdown file (upstream `MarkdownSource`).
-      let literate = file.has_suffix(".md")
-      let content = if literate { @util.markdown_program(raw) } else { raw }
-      let extension = if literate { ".effekt.md" } else { ".effekt" }
-      // A file the standard library provides is named the way upstream mounts
-      // it (/libraries/common/list.effekt), so that a diagnostic about a
-      // library declaration does not depend on where the library is installed.
-      let source = match self.shown.get(root) {
-        Some(prefix) =>
-          Source::included(file, content, "\{prefix}/\{path}\{extension}")
-        None => Source(file, content)
-      }
-      let parsed = parse(source, ctx)
-      if parsed is None {
-        ctx.abort(Span::missing(), "Could not parse module '\{path}'.")
-      }
-      let tree = resolve_includes(parsed.unwrap(), source, ctx)
-      // Every module implicitly imports the whole prelude; the prelude modules
-      // themselves do not (see `implicit_includes`).
-      let tree = {
-        ..tree,
-        includes: self.implicit_includes(path) + tree.includes,
-      }
-      self.sources.set(path, source)
-      self.trees.set(path, tree)
-      tree
+  if self.trees.get(path) is Some(t) {
+    t
+  } else {
+    let located = self.locate(path)
+    if located is None {
+      ctx.abort(
+        Span::missing(),
+        "Could not find module '\{path}' in include path.",
+      )
     }
+    let (file, root) = located.unwrap()
+    let raw = read_file(file).unwrap_or("")
+    // A literate module (`.effekt.md`) is the program its code fences
+    // contain, at the lines of the markdown file (upstream `MarkdownSource`).
+    let literate = file.has_suffix(".md")
+    let content = if literate { @util.markdown_program(raw) } else { raw }
+    let extension = if literate { ".effekt.md" } else { ".effekt" }
+    // A file the standard library provides is named the way upstream mounts
+    // it (/libraries/common/list.effekt), so that a diagnostic about a
+    // library declaration does not depend on where the library is installed.
+    let source = if self.shown.get(root) is Some(prefix) {
+      Source::included(file, content, "\{prefix}/\{path}\{extension}")
+    } else {
+      Source(file, content)
+    }
+    let parsed = parse(source, ctx)
+    if parsed is None {
+      ctx.abort(Span::missing(), "Could not parse module '\{path}'.")
+    }
+    let tree = resolve_includes(parsed.unwrap(), source, ctx)
+    // Every module implicitly imports the whole prelude; the prelude modules
+    // themselves do not (see `implicit_includes`).
+    let tree = {
+      ..tree,
+      includes: self.implicit_includes(path) + tree.includes,
+    }
+    self.sources.set(path, source)
+    self.trees.set(path, tree)
+    tree
   }
 }
 

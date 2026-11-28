@@ -48,9 +48,10 @@ pub fn show_core_block_type(t : BlockType) -> String {
 
 ///|
 fn d_id(id : Sym) -> Doc {
-  match core_builtin_to_string(id) {
-    Some(name) => text(name)
-    None => text(id.name().name)
+  if core_builtin_to_string(id) is Some(name) {
+    text(name)
+  } else {
+    text(id.name().name)
   }
 }
 
@@ -233,15 +234,15 @@ fn d_block_param(p : BlockParam) -> Doc {
 
 ///|
 fn d_block_param_with_capture(p : BlockParam, cparam : Sym?) -> Doc {
-  match cparam {
-    Some(cp) =>
-      braces_inner(
-        doc_cat(
-          doc_spacecat(doc_spacecat(d_id(p.id), text("@")), d_id(cp)),
-          doc_spacecat(text(":"), d_block_type(p.tpe)),
-        ),
-      )
-    None => d_block_param(p)
+  if cparam is Some(cp) {
+    braces_inner(
+      doc_cat(
+        doc_spacecat(doc_spacecat(d_id(p.id), text("@")), d_id(cp)),
+        doc_spacecat(text(":"), d_block_type(p.tpe)),
+      ),
+    )
+  } else {
+    d_block_param(p)
   }
 }
 
@@ -363,9 +364,10 @@ fn d_stmt(s : Stmt) -> Doc {
 
 ///|
 fn d_optional_stmt(body : Stmt?) -> Doc {
-  match body {
-    Some(b) => doc_spacecat(text("else"), braces_inner(nested(d_stmts(b))))
-    None => empty_doc()
+  if body is Some(b) {
+    doc_spacecat(text("else"), braces_inner(nested(d_stmts(b))))
+  } else {
+    empty_doc()
   }
 }
 

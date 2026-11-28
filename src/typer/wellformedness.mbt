@@ -376,22 +376,20 @@ fn Typer::wf_pattern_existentials(
       // occurrence binds (they are fresh per pattern, see
       // `Typer::check_pattern_kind`); recomputing them from the constructor
       // would give the shared ones and miss the ones the inferred types mention.
-      match self.ctx.pattern_existentials_of(pattern.uid) {
-        Some(fresh) =>
-          for sym in fresh {
-            push_new(out, [sym])
-          }
-        None =>
-          if self.ctx.symbol_of(id.uid) is Some(sym) {
-            let all = constructor_tparams(sym)
-            let universals = match datatype_tparams(sym) {
-              Some(ts) => ts.length()
-              None => 0
-            }
-            for t in all[universals:] {
-              push_new(out, [t])
-            }
-          }
+      if self.ctx.pattern_existentials_of(pattern.uid) is Some(fresh) {
+        for sym in fresh {
+          push_new(out, [sym])
+        }
+      } else if self.ctx.symbol_of(id.uid) is Some(sym) {
+        let all = constructor_tparams(sym)
+        let universals = if datatype_tparams(sym) is Some(ts) {
+          ts.length()
+        } else {
+          0
+        }
+        for t in all[universals:] {
+          push_new(out, [t])
+        }
       }
       for p in patterns {
         push_new(out, self.wf_pattern_existentials(p))
@@ -450,13 +448,14 @@ fn Typer::wf_def(self : Typer, d : Def, scope : WFScope) -> Unit {
       // The type parameters of the definition: from the syntax tree, plus the
       // ones the symbol itself carries (a tree built by a test may only have
       // those).
-      let from_symbol = match self.ctx.symbol_of(id.uid) {
-        Some(sym) =>
-          match sym.as_callable() {
-            Some(v) => v.tparams
-            None => []
-          }
-        None => []
+      let from_symbol = if self.ctx.symbol_of(id.uid) is Some(sym) {
+        if sym.as_callable() is Some(v) {
+          v.tparams
+        } else {
+          []
+        }
+      } else {
+        []
       }
       let type_params = self.wf_type_param_symbols(tparams) + from_symbol
       let inner = scope.bind(captures).bind_types(type_params)
@@ -522,9 +521,10 @@ fn Typer::wf_stmt(self : Typer, s : Stmt, scope : WFScope) -> Unit {
           // for the rest of the computation, but not outside it (upstream's
           // `binding(captures = Set(capt))` wraps both the queries and the two
           // checks).
-          let var_captures = match self.ctx.symbol_of(id.uid) {
-            Some(sym) => self.wf_mutable_captures(sym)
-            None => []
+          let var_captures = if self.ctx.symbol_of(id.uid) is Some(sym) {
+            self.wf_mutable_captures(sym)
+          } else {
+            []
           }
           let inner = scope.bind(var_captures)
           self.wf_stmt(rhs, inner)
@@ -685,9 +685,10 @@ fn Typer::wf_term(self : Typer, t : Term, scope : WFScope) -> Unit {
       }
     }
     @source.TermKind::Region(id, body) => {
-      let capture = match self.ctx.symbol_of(id.uid) {
-        Some(sym) => self.lookup_capture(sym).to_array()
-        None => []
+      let capture = if self.ctx.symbol_of(id.uid) is Some(sym) {
+        self.lookup_capture(sym).to_array()
+      } else {
+        []
       }
       let inner = scope.bind(capture)
       self.wf_stmt(body, inner)

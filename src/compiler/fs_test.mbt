@@ -31,9 +31,10 @@ test "write_file reports the path it could not write" {
   remove_dir_if_present(dir)
   assert_eq(@compiler.write_file("\{dir}/sub/ok.txt", "x"), None)
   // Writing *onto a directory* fails, and the message names the path.
-  match @compiler.write_file("\{dir}/sub", "x") {
-    Some(message) => assert_true(message.has_prefix("Cannot write \{dir}/sub"))
-    None => fail("expected write_file to report the failing path")
+  if @compiler.write_file("\{dir}/sub", "x") is Some(message) {
+    assert_true(message.has_prefix("Cannot write \{dir}/sub"))
+  } else {
+    fail("expected write_file to report the failing path")
   }
   remove_dir_if_present(dir)
 }

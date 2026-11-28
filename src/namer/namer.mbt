@@ -254,42 +254,39 @@ fn Namer::import_dependency(
   path : String,
   span : Span,
 ) -> Module? {
-  match self.deps.get(path) {
-    None => {
-      self.context.error(span, "Cannot find module to include: \{path}")
-      None
+  if self.deps.get(path) is Some(dep) {
+    let included = dep.module
+    // Importing the same module twice is a no-op (the driver prepends the
+    // implicit prelude include, so `import effekt` occurs twice).
+    guard !self.imported.contains(path) else { return Some(included) }
+    self.imported.push(path)
+    // The routes below bind `default::...` when the module's path starts with
+    // (or its name is) `default`, which is reserved for default definitions.
+    if included.name.path.get(0) == Some("default") ||
+      included.name.name == "default" {
+      self.context.warning(
+        span,
+        "Module `\{included.name.name}` is imported under `default`, which is reserved for default definitions.",
+      )
     }
-    Some(dep) => {
-      let included = dep.module
-      // Importing the same module twice is a no-op (the driver prepends the
-      // implicit prelude include, so `import effekt` occurs twice).
-      guard !self.imported.contains(path) else { return Some(included) }
-      self.imported.push(path)
-      // The routes below bind `default::...` when the module's path starts with
-      // (or its name is) `default`, which is reserved for default definitions.
-      if included.name.path.get(0) == Some("default") ||
-        included.name.name == "default" {
-        self.context.warning(
-          span,
-          "Module `\{included.name.name}` is imported under `default`, which is reserved for default definitions.",
-        )
-      }
-      let namespace = included.name.path + [included.name.name]
-      // Fully qualified:
-      //   include "foo/bar/baz" as foo::bar::baz
-      self.import_as(included.exports, namespace)
-      // Bind the module itself:
-      //   include "foo/bar/baz" as baz
-      self.import_as(included.exports, [included.name.name])
-      // Open it:
-      //   import baz::*
-      merge_bindings(self.imports, included.exports)
-      // Its defaults, by the same three routes, but into the default layer.
-      self.import_defaults_as(included.defaults, namespace)
-      self.import_defaults_as(included.defaults, [included.name.name])
-      self.import_defaults_as(included.defaults, [])
-      Some(included)
-    }
+    let namespace = included.name.path + [included.name.name]
+    // Fully qualified:
+    //   include "foo/bar/baz" as foo::bar::baz
+    self.import_as(included.exports, namespace)
+    // Bind the module itself:
+    //   include "foo/bar/baz" as baz
+    self.import_as(included.exports, [included.name.name])
+    // Open it:
+    //   import baz::*
+    merge_bindings(self.imports, included.exports)
+    // Its defaults, by the same three routes, but into the default layer.
+    self.import_defaults_as(included.defaults, namespace)
+    self.import_defaults_as(included.defaults, [included.name.name])
+    self.import_defaults_as(included.defaults, [])
+    Some(included)
+  } else {
+    self.context.error(span, "Cannot find module to include: \{path}")
+    None
   }
 }
 
@@ -366,11 +363,10 @@ fn[T] in_bindings(
 ) -> T? raise EffektError {
   if path.is_empty() {
     select(bindings)
+  } else if bindings.get_namespace(path[0]) is Some(child) {
+    in_bindings(child, path[1:], select)
   } else {
-    match bindings.get_namespace(path[0]) {
-      None => None
-      Some(child) => in_bindings(child, path[1:], select)
-    }
+    None
   }
 }
 
@@ -750,12 +746,11 @@ fn Namer::bind_blocks(
 ///|
 /// The symbol of a tree node we have resolved before (a definition).
 fn Namer::symbol_of_node(self : Namer, uid : Int32) -> Sym raise EffektError {
-  match self.context.symbol_of(uid) {
-    Some(sym) => sym
-    None => {
-      self.context.panic("Cannot find symbol for node \{uid}")
-      @symbols.Sym::wildcard()
-    }
+  if self.context.symbol_of(uid) is Some(sym) {
+    sym
+  } else {
+    self.context.panic("Cannot find symbol for node \{uid}")
+    @symbols.Sym::wildcard()
   }
 }
 
@@ -1019,45 +1014,43 @@ fn Namer::resolve_def(self : Namer, d : Def) -> Unit raise EffektError {
         self.check_implicit_value_params(vparams, Optional)
         self.check_implicit_block_params(bparams, Optional)
         let sym = self.symbol_of_node(d.uid)
-        match sym.as_callable() {
-          Some(callable) =>
-            self.in_named_scope(id.name, () => {
-              for tp in callable.tparams {
-                self.bind_type(tp)
-              }
-              self.bind_values(callable.vparams)
-              self.bind_blocks(callable.bparams)
-              self.resolve_stmt(body)
-            })
-          None =>
-            self.context.panic("Expected the symbol of a function definition.")
+        if sym.as_callable() is Some(callable) {
+          self.in_named_scope(id.name, () => {
+            for tp in callable.tparams {
+              self.bind_type(tp)
+            }
+            self.bind_values(callable.vparams)
+            self.bind_blocks(callable.bparams)
+            self.resolve_stmt(body)
+          })
+        } else {
+          self.context.panic("Expected the symbol of a function definition.")
         }
       }
       @source.ExternDef(id, _, vparams, bparams, _, _, bodies) => {
         self.check_implicit_value_params(vparams, Optional)
         self.check_implicit_block_params(bparams, Optional)
         let sym = self.symbol_of_node(d.uid)
-        match sym.as_callable() {
-          Some(callable) =>
-            self.in_named_scope(id.name, () => {
-              for tp in callable.tparams {
-                self.bind_type(tp)
+        if sym.as_callable() is Some(callable) {
+          self.in_named_scope(id.name, () => {
+            for tp in callable.tparams {
+              self.bind_type(tp)
+            }
+            self.bind_values(callable.vparams)
+            self.bind_blocks(callable.bparams)
+            for body in bodies {
+              match body {
+                @source.StringExternBody(_, template) =>
+                  for arg in template.args {
+                    self.resolve_term(arg)
+                  }
+                @source.EffektExternBody(_, stmt) => self.resolve_stmt(stmt)
+                @source.Unsupported(_) => ()
               }
-              self.bind_values(callable.vparams)
-              self.bind_blocks(callable.bparams)
-              for body in bodies {
-                match body {
-                  @source.StringExternBody(_, template) =>
-                    for arg in template.args {
-                      self.resolve_term(arg)
-                    }
-                  @source.EffektExternBody(_, stmt) => self.resolve_stmt(stmt)
-                  @source.Unsupported(_) => ()
-                }
-              }
-            })
-          None =>
-            self.context.panic("Expected the symbol of an extern definition.")
+            }
+          })
+        } else {
+          self.context.panic("Expected the symbol of an extern definition.")
         }
       }
       @source.InterfaceDef(id, _, operations) => {
@@ -1547,18 +1540,15 @@ fn Namer::resolve_implementation(
         found = Some(op)
       }
     }
-    let op_sym = match found {
-      Some(op) => {
-        self.context.assign_symbol(clause.id.uid, op)
-        op
-      }
-      None => {
-        self.context.abort(
-          clause.span,
-          "Operation \{id_text(clause.id)} is not part of interface \{eff.name().name}.",
-        )
-        @symbols.Sym::wildcard()
-      }
+    let op_sym = if found is Some(op) {
+      self.context.assign_symbol(clause.id.uid, op)
+      op
+    } else {
+      self.context.abort(
+        clause.span,
+        "Operation \{id_text(clause.id)} is not part of interface \{eff.name().name}.",
+      )
+      @symbols.Sym::wildcard()
     }
     self.context.assign_symbol(clause.uid, op_sym)
     self.in_local_scope(() => {
@@ -1708,21 +1698,13 @@ fn Namer::check_implicit_block_params(
 /// Tries to find a _unique_ term symbol in the current scope under `id`, and
 /// stores the binding in the symbol table.
 fn Namer::resolve_id_ref(self : Namer, id : IdRef) -> Sym raise EffektError {
-  match self.lookup_term(id.path, id.name) {
-    Some(sym) => {
-      self.context.assign_symbol(id.uid, sym)
-      sym
-    }
-    None => {
-      let error = Message::error(
-        id.span,
-        "Could not resolve term \{id_text(id)}",
-      )
-      self.context.abort_with(
-        error.subdiagnostics(self.explain_missing_term(id)),
-      )
-      @symbols.Sym::wildcard()
-    }
+  if self.lookup_term(id.path, id.name) is Some(sym) {
+    self.context.assign_symbol(id.uid, sym)
+    sym
+  } else {
+    let error = Message::error(id.span, "Could not resolve term \{id_text(id)}")
+    self.context.abort_with(error.subdiagnostics(self.explain_missing_term(id)))
+    @symbols.Sym::wildcard()
   }
 }
 
@@ -1922,38 +1904,33 @@ fn Namer::resolve_type_ref(
   id : IdRef,
   node_uid : Int32,
 ) -> Sym raise EffektError {
-  match self.lookup_type(id.path, id.name) {
-    Some(sym) => {
-      self.context.assign_symbol(id.uid, sym)
-      self.context.assign_symbol(node_uid, sym)
-      sym
+  if self.lookup_type(id.path, id.name) is Some(sym) {
+    self.context.assign_symbol(id.uid, sym)
+    self.context.assign_symbol(node_uid, sym)
+    sym
+  } else {
+    let error = @util.Message::error(
+      id.span,
+      "Could not resolve type \{id_text(id)}",
+    )
+    let error = if self.suggest_type(id) is Some(hint) {
+      error.help(hint)
+    } else {
+      error
     }
-    None => {
-      let error = @util.Message::error(
-        id.span,
-        "Could not resolve type \{id_text(id)}",
-      )
-      let error = match self.suggest_type(id) {
-        Some(hint) => error.help(hint)
-        None => error
-      }
-      self.context.abort_with(error)
-      @symbols.Sym::wildcard()
-    }
+    self.context.abort_with(error)
+    @symbols.Sym::wildcard()
   }
 }
 
 ///|
 fn Namer::resolve_capture_id(self : Namer, id : IdRef) -> Sym raise EffektError {
-  match self.lookup_capture(id.path, id.name) {
-    Some(sym) => {
-      self.context.assign_symbol(id.uid, sym)
-      sym
-    }
-    None => {
-      self.context.abort(id.span, "Could not resolve capture \{id_text(id)}")
-      @symbols.Sym::wildcard()
-    }
+  if self.lookup_capture(id.path, id.name) is Some(sym) {
+    self.context.assign_symbol(id.uid, sym)
+    sym
+  } else {
+    self.context.abort(id.span, "Could not resolve capture \{id_text(id)}")
+    @symbols.Sym::wildcard()
   }
 }
 
@@ -2169,10 +2146,7 @@ fn Namer::resolve_function_type(
           let bps : Array[BlockType] = []
           for i in 0..<bparams.length() {
             let (id, btype) = bparams[i]
-            let name = match id {
-              Some(i) => name_of_id(i)
-              None => Name::anon()
-            }
+            let name = if id is Some(i) { name_of_id(i) } else { Name::anon() }
             caps.push(@symbols.Sym::capture_param(name))
             bps.push(self.resolve_block_type(btype, false))
           }

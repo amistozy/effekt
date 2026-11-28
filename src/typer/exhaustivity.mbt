@@ -299,9 +299,10 @@ fn Exhaustivity::preprocess_pattern(
     @source.PatternKind::IgnorePattern => PAny
     @source.PatternKind::LiteralPattern(value, tpe) => PLit(value, tpe)
     @source.PatternKind::TagPattern(id, patterns) =>
-      match self.resolve(id) {
-        Some(c) => PTag(c, patterns.map(q => self.preprocess_pattern(q)))
-        None => PAny
+      if self.resolve(id) is Some(c) {
+        PTag(c, patterns.map(q => self.preprocess_pattern(q)))
+      } else {
+        PAny
       }
     @source.PatternKind::MultiPattern(_) => PAny
   }
@@ -507,28 +508,24 @@ fn Exhaustivity::check_literal(
       }
     }
   }
-  match literal_domain(tpe) {
-    Some(values) =>
-      for value in values {
-        match covered_by(table, value) {
-          Some(cs) => self.match_clauses(cs)
-          None =>
-            if defaults.is_empty() {
-              self.missing_literal(value, trace)
-            } else {
-              self.match_clauses(defaults)
-            }
-        }
-      }
-    None => {
-      for entry in table {
-        self.match_clauses(entry.1)
-      }
-      if defaults.is_empty() {
-        self.missing_default(tpe, trace)
+  if literal_domain(tpe) is Some(values) {
+    for value in values {
+      if covered_by(table, value) is Some(cs) {
+        self.match_clauses(cs)
+      } else if defaults.is_empty() {
+        self.missing_literal(value, trace)
       } else {
         self.match_clauses(defaults)
       }
+    }
+  } else {
+    for entry in table {
+      self.match_clauses(entry.1)
+    }
+    if defaults.is_empty() {
+      self.missing_default(tpe, trace)
+    } else {
+      self.match_clauses(defaults)
     }
   }
 }
@@ -741,14 +738,12 @@ fn Typer::check_pending_matches(self : Typer) -> Unit {
     let types : Array[ValueType] = []
     for i in 0..<pending.scrutinees.length() {
       let from_annotation = self.ctx.value_type_of(pending.scrutinees[i].uid)
-      let t = match from_annotation {
-        Some(t) => t
-        None =>
-          if i < pending.tpes.length() {
-            pending.tpes[i]
-          } else {
-            t_top()
-          }
+      let t = if from_annotation is Some(t) {
+        t
+      } else if i < pending.tpes.length() {
+        pending.tpes[i]
+      } else {
+        t_top()
       }
       types.push(self.st.u.prune_value(t))
     }
@@ -765,10 +760,11 @@ fn Typer::check_pending_matches(self : Typer) -> Unit {
     let initial : Array[Clause] = []
     let mut arity_ok = true
     for i in 0..<clauses.length() {
-      match checker.preprocess(clauses[i], i) {
-        Some(c) => initial.push(c)
+      if checker.preprocess(clauses[i], i) is Some(c) {
+        initial.push(c)
         // the arity mismatch has already been reported while type checking
-        None => arity_ok = false
+      } else {
+        arity_ok = false
       }
     }
     guard arity_ok else { continue }

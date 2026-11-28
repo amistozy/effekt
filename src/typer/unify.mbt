@@ -135,9 +135,10 @@ pub fn Unification::underlying(self : Unification, x : Sym) -> Sym {
 fn Unification::prune_value(self : Unification, t : ValueType) -> ValueType {
   match t {
     @symbols.ValueType::ValueTypeRef(x) =>
-      match self.types.get(x.uid()) {
-        Some(s) => self.prune_value(s)
-        None => t
+      if self.types.get(x.uid()) is Some(s) {
+        self.prune_value(s)
+      } else {
+        t
       }
     @symbols.ValueType::ValueTypeApp(c, args) =>
       @symbols.ValueType::ValueTypeApp(c, args.map(a => self.prune_value(a)))
@@ -167,9 +168,10 @@ fn Unification::prune_block(self : Unification, t : BlockType) -> BlockType {
 fn Unification::prune_captures(self : Unification, c : Captures) -> Captures {
   match c {
     @symbols.Captures::CaptVar(x) =>
-      match self.capts.get(x.uid()) {
-        Some(s) => self.prune_captures(s)
-        None => c
+      if self.capts.get(x.uid()) is Some(s) {
+        self.prune_captures(s)
+      } else {
+        c
       }
     @symbols.Captures::CaptureSetOf(cs) =>
       @symbols.captures_union(cs, s => {
@@ -200,10 +202,10 @@ pub fn Unification::set_type(
         // Union by smallest uid; this makes the substitution acyclic.
         let lo = if x.uid() < y.uid() { x } else { y }
         let hi = if x.uid() < y.uid() { y } else { x }
-        match self.types.get(lo.uid()) {
-          Some(sol) => self.set_solution(hi.uid(), sol)
-          None =>
-            self.set_solution(hi.uid(), @symbols.ValueType::ValueTypeRef(lo))
+        if self.types.get(lo.uid()) is Some(sol) {
+          self.set_solution(hi.uid(), sol)
+        } else {
+          self.set_solution(hi.uid(), @symbols.ValueType::ValueTypeRef(lo))
         }
         self.update_substitution()
       } else if y.uid() == x.uid() {
@@ -460,22 +462,20 @@ fn added_to(
     if minus.contains(c) {
       continue
     }
-    let present = match added {
-      Some(out) => out.contains(c)
-      None =>
-        match target {
-          Some(out) => out.contains(c)
-          None => false
-        }
+    let present = if added is Some(out) {
+      out.contains(c)
+    } else if target is Some(out) {
+      out.contains(c)
+    } else {
+      false
     }
     if !present {
-      let out = match added {
-        Some(out) => out
-        None =>
-          match target {
-            Some(out) => out.copy()
-            None => []
-          }
+      let out = if added is Some(out) {
+        out
+      } else if target is Some(out) {
+        out.copy()
+      } else {
+        []
       }
       out.push(c)
       added = Some(out)
@@ -578,9 +578,10 @@ fn Unification::propagate(self : Unification) -> String? {
         // The union is only built when it can shrink the bound: every capture of
         // `upper(a)` that `upper(b)` does not have is either filtered out here
         // or keeps the bound as it is.
-        let shrinks = match existing {
-          Some(ua) => ua.any(c => !ub.contains(c) && !filter.contains(c))
-          None => true
+        let shrinks = if existing is Some(ua) {
+          ua.any(c => !ub.contains(c) && !filter.contains(c))
+        } else {
+          true
         }
         if shrinks {
           let target : Array[Sym] = []
@@ -592,9 +593,10 @@ fn Unification::propagate(self : Unification) -> String? {
           }
           self.upper.set(
             a,
-            match existing {
-              Some(ua) => ua.filter(c => target.contains(c))
-              None => target
+            if existing is Some(ua) {
+              ua.filter(c => target.contains(c))
+            } else {
+              target
             },
           )
           changed = true
@@ -615,26 +617,24 @@ fn Unification::require_lower(
   bounds : ArrayView[Sym],
   x : Sym,
 ) -> String? {
-  match self.capts.get(x.uid()) {
-    Some(sol) => disallowed(bounds, sol.to_array()).map(captures_not_allowed)
-    None => {
-      if self.upper.get(x.uid()) is Some(up) {
-        if disallowed(bounds, up) is Some(diff) {
-          return Some(captures_not_allowed(diff))
-        }
+  if self.capts.get(x.uid()) is Some(sol) {
+    disallowed(bounds, sol.to_array()).map(captures_not_allowed)
+  } else {
+    if self.upper.get(x.uid()) is Some(up) {
+      if disallowed(bounds, up) is Some(diff) {
+        return Some(captures_not_allowed(diff))
       }
-      // A bound that is already known must not restart the propagation: adding
-      // nothing leaves the system as consistent as it was.
-      match added_to(self.lower.get(x.uid()), bounds, []) {
-        Some(lb) => {
-          self.lower.set(x.uid(), lb)
-          self.propagate_lower_of(x.uid())
-        }
-        // Nothing new was learnt. An absent bound and an empty one are the same
-        // set everywhere (`lower_of` reads both as `[]`), so there is no state
-        // to write and nothing to propagate or re-check.
-        None => None
-      }
+    }
+    // A bound that is already known must not restart the propagation: adding
+    // nothing leaves the system as consistent as it was.
+    if added_to(self.lower.get(x.uid()), bounds, []) is Some(lb) {
+      self.lower.set(x.uid(), lb)
+      self.propagate_lower_of(x.uid())
+    } else {
+      None
+      // Nothing new was learnt. An absent bound and an empty one are the same
+      // set everywhere (`lower_of` reads both as `[]`), so there is no state
+      // to write and nothing to propagate or re-check.
     }
   }
 }
@@ -646,29 +646,26 @@ fn Unification::require_upper(
   bounds : ArrayView[Sym],
   x : Sym,
 ) -> String? {
-  match self.capts.get(x.uid()) {
-    Some(sol) => disallowed(sol.to_array(), bounds).map(captures_not_allowed)
-    None => {
-      if self.lower.get(x.uid()) is Some(lo) {
-        if disallowed(lo, bounds) is Some(diff) {
-          return Some(captures_not_allowed(diff))
-        }
+  if self.capts.get(x.uid()) is Some(sol) {
+    disallowed(sol.to_array(), bounds).map(captures_not_allowed)
+  } else {
+    if self.lower.get(x.uid()) is Some(lo) {
+      if disallowed(lo, bounds) is Some(diff) {
+        return Some(captures_not_allowed(diff))
       }
-      match self.upper.get(x.uid()) {
-        Some(up) =>
-          // An upper bound that does not shrink is not news: the fixpoint and
-          // the consistency check would both come out the same.
-          if up.all(c => bounds.contains(c)) {
-            None
-          } else {
-            self.upper.set(x.uid(), up.filter(c => bounds.contains(c)))
-            self.propagate_upper_of(x.uid())
-          }
-        None => {
-          self.upper.set(x.uid(), bounds.to_owned())
-          self.propagate_upper_of(x.uid())
-        }
+    }
+    if self.upper.get(x.uid()) is Some(up) {
+      // An upper bound that does not shrink is not news: the fixpoint and
+      // the consistency check would both come out the same.
+      if up.all(c => bounds.contains(c)) {
+        None
+      } else {
+        self.upper.set(x.uid(), up.filter(c => bounds.contains(c)))
+        self.propagate_upper_of(x.uid())
       }
+    } else {
+      self.upper.set(x.uid(), bounds.to_owned())
+      self.propagate_upper_of(x.uid())
     }
   }
 }

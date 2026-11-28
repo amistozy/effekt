@@ -46,9 +46,10 @@ fn uses_of(ref : Sym, s : Stmt) -> Map[Int32, Sym] {
     changed = false
     for uid, dep in dependencies {
       let depends = dep.free.contains(ref.uid()) || mentions_any(dep.free, uses)
-      let handler_used = match dep.handler {
-        Some(handler) => uses.contains(handler.uid())
-        None => true
+      let handler_used = if dep.handler is Some(handler) {
+        uses.contains(handler.uid())
+      } else {
+        true
       }
       if depends && handler_used && !uses.contains(uid) {
         uses.set(uid, dep.id)

@@ -444,36 +444,34 @@ fn Typer::try_candidates(
         EffektError::Internal(m) => (None, m)
       }
     })
-    match res {
-      Some(r) =>
-        if failed {
-          failures.push({ sym: c, error: err, muted, undecided: cut_off, })
-          if alone {
-            self.replay_infos(infos)
-          }
-        } else {
-          // Only a success has to keep the state for the caller; that of a
-          // failed candidate is thrown away.
-          let state = if alone_single { self.st } else { self.st.backup() }
-          successes.push((c, r, state, infos))
-        }
-      None => {
-        // A candidate that recorded an error is *decided*: it does not fit. A
-        // search that hit its recursion limit on the way there concerns a block
-        // argument that was checked against a type parameter the rejected value
-        // arguments never solved, so it must not turn the candidate into an
-        // undecided one that blocks a sibling that does type check
-        // (`examples/stdlib/list/tails`: `Array::foreach`'s rejection still
-        // checks the block, whose `show` search hits the limit).
-        failures.push({
-          sym: c,
-          error: err,
-          muted,
-          undecided: cut_off && !failed,
-        })
+    if res is Some(r) {
+      if failed {
+        failures.push({ sym: c, error: err, muted, undecided: cut_off, })
         if alone {
           self.replay_infos(infos)
         }
+      } else {
+        // Only a success has to keep the state for the caller; that of a
+        // failed candidate is thrown away.
+        let state = if alone_single { self.st } else { self.st.backup() }
+        successes.push((c, r, state, infos))
+      }
+    } else {
+      // A candidate that recorded an error is *decided*: it does not fit. A
+      // search that hit its recursion limit on the way there concerns a block
+      // argument that was checked against a type parameter the rejected value
+      // arguments never solved, so it must not turn the candidate into an
+      // undecided one that blocks a sibling that does type check
+      // (`examples/stdlib/list/tails`: `Array::foreach`'s rejection still
+      // checks the block, whose `show` search hits the limit).
+      failures.push({
+        sym: c,
+        error: err,
+        muted,
+        undecided: cut_off && !failed,
+      })
+      if alone {
+        self.replay_infos(infos)
       }
     }
   }
@@ -704,15 +702,12 @@ fn Typer::find_function_type_for(
   sym : Sym,
 ) -> (BlockType, Array[Sym], Array[Sym], Array[Sym]) raise EffektError {
   let view = sym.as_callable()
-  match view {
-    None => {
-      let tpe = self.lookup_block(sym)
-      (tpe, [], [], [])
-    }
-    Some(v) => {
-      let tpe = self.lookup_function_type(sym)
-      (tpe, v.tparams, v.vparams, v.bparams)
-    }
+  if view is Some(v) {
+    let tpe = self.lookup_function_type(sym)
+    (tpe, v.tparams, v.vparams, v.bparams)
+  } else {
+    let tpe = self.lookup_block(sym)
+    (tpe, [], [], [])
   }
 }
 
@@ -1003,9 +998,10 @@ fn Typer::candidate_type(self : Typer, sym : Sym) -> String {
 fn Typer::is_block_like(self : Typer, e : Term) -> Bool {
   match e.kind {
     @source.TermKind::Var(id) =>
-      match self.symbol_of_id_opt(id) {
-        Some(sym) => @symbols.is_block_target(sym)
-        None => false
+      if self.symbol_of_id_opt(id) is Some(sym) {
+        @symbols.is_block_target(sym)
+      } else {
+        false
       }
     @source.TermKind::Unbox(_) | @source.TermKind::New(_) => true
     _ => false
@@ -1278,17 +1274,14 @@ fn Typer::explain_missing_method(
   id : IdRef,
   check : (Sym) -> TyRes[ValueType] raise EffektError,
 ) -> Array[@util.Subdiagnostic] {
-  let scope = match scope {
-    Some(s) => s
-    None => return []
-  }
-  if @symbols.ended_term(scope, id.path, id.name) is Some(binder) {
+  guard scope is Some(found) else { return [] }
+  if @symbols.ended_term(found, id.path, id.name) is Some(binder) {
     return [@symbols.note_ended(binder)]
   }
   let imports = self.ctx
     .call_imports_of(call.uid)
     .unwrap_or(@symbols.Bindings::empty())
-  let candidates = @symbols.visible_terms(scope, imports, [])
+  let candidates = @symbols.visible_terms(found, imports, [])
   // `accepts`: does any candidate of that name type check the call?
   let accepts = (entry : (String, Array[Sym])) => {
     self.accepts_call(entry.1, check)
@@ -1296,9 +1289,10 @@ fn Typer::explain_missing_method(
   let closest = @util.close_matches(id.name, candidates, entry => entry.0)
     .filter(accepts)
     .closest()
-  match @util.suggestion(closest.map(entry => entry.0)) {
-    Some(help) => [@util.Subdiagnostic::Help(help)]
-    None => []
+  if @util.suggestion(closest.map(entry => entry.0)) is Some(help) {
+    [@util.Subdiagnostic::Help(help)]
+  } else {
+    []
   }
 }
 

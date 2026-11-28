@@ -75,9 +75,10 @@ fn capabilities_expr(ctx : Context, t : Term) -> Term? raise EffektError {
       let (type_args, value_args, block_args) = expanded_arguments(
         ctx, t, vargs, bargs,
       )
-      let receiver = match ctx.capability_receiver_of(t.uid) {
-        Some(cap) => reference_to_capability(cap, ctx)
-        None => mk_term(Span::missing(), Var(id))
+      let receiver = if ctx.capability_receiver_of(t.uid) is Some(cap) {
+        reference_to_capability(cap, ctx)
+      } else {
+        mk_term(Span::missing(), Var(id))
       }
       Some(
         mk_term(
@@ -228,9 +229,10 @@ fn is_field_call(
 fn is_block_like(ctx : Context, e : Term) -> Bool {
   match e.kind {
     Var(id) =>
-      match ctx.symbol_of(id.uid) {
-        Some(sym) => @symbols.is_block_target(sym)
-        None => false
+      if ctx.symbol_of(id.uid) is Some(sym) {
+        @symbols.is_block_target(sym)
+      } else {
+        false
       }
     Unbox(_) | New(_) => true
     _ => false

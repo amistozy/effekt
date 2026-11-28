@@ -131,9 +131,10 @@ pub fn Context::set_phase(self : Context, phase : String) -> Unit {
 
 ///|
 pub fn Context::report(self : Context, msg : Message) -> Unit {
-  let msg = match msg.phase {
-    Some(_) => msg
-    None => { ..msg, phase: self.phase, }
+  let msg = if msg.phase is Some(_) {
+    msg
+  } else {
+    { ..msg, phase: self.phase, }
   }
   self.messages.push(msg)
 }

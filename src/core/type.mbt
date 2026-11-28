@@ -202,9 +202,10 @@ fn Stmt::infer_capt(self : Stmt) -> Captures raise EffektError {
     If(_, thn, els) => thn.infer_capt().union(els.infer_capt())
     Match(_, _, clauses, default) => {
       let captures = union_captures(clauses, clause => clause.body.infer_capt())
-      match default {
-        Some(body) => captures.union(body.infer_capt())
-        None => captures
+      if default is Some(body) {
+        captures.union(body.infer_capt())
+      } else {
+        captures
       }
     }
     Region(body) => body.infer_capt()

@@ -340,18 +340,16 @@ fn is_showable(dctx : DeclarationContext, t : ValueType) -> Bool {
     // A boxed block is shown as `"BOXED"` without looking at the type.
     ValueBoxed(_, _) => true
     ValueData(sym, targs) =>
-      match builtin_type_name(t) {
-        Some(name) => showable_builtins().contains(name)
-        None =>
-          if !targs.all(x => is_showable(dctx, x)) {
-            false
-          } else {
-            match dctx.find_data(sym) {
-              Some(DeclarationData(_, tparams, constructors)) =>
-                tparams.length() == targs.length() && !constructors.is_empty()
-              _ => false
-            }
-          }
+      if builtin_type_name(t) is Some(name) {
+        showable_builtins().contains(name)
+      } else if !targs.all(x => is_showable(dctx, x)) {
+        false
+      } else {
+        match dctx.find_data(sym) {
+          Some(DeclarationData(_, tparams, constructors)) =>
+            tparams.length() == targs.length() && !constructors.is_empty()
+          _ => false
+        }
       }
   }
 }
@@ -365,20 +363,16 @@ fn ShowContext::get_show_block_var(
   vt : ValueType,
 ) -> BlockVar raise EffektError {
   let key = value_type_key(vt)
-  let show_id = match self.show_names.get(key) {
-    Some(id) => id
-    None =>
-      match self.generate_show_instance(dctx, vt) {
-        Some(defn) => defn.id()
-        None =>
-          match self.show_names.get(key) {
-            Some(id) => id
-            None =>
-              raise EffektError::Fatal(
-                "Could not generate show instance for '\{show_core_value_type(vt)}'",
-              )
-          }
-      }
+  let show_id = if self.show_names.get(key) is Some(id) {
+    id
+  } else if self.generate_show_instance(dctx, vt) is Some(defn) {
+    defn.id()
+  } else if self.show_names.get(key) is Some(id) {
+    id
+  } else {
+    raise EffektError::Fatal(
+      "Could not generate show instance for '\{show_core_value_type(vt)}'",
+    )
   }
   BlockVar::BlockVar(
     show_id,
@@ -508,12 +502,12 @@ fn ShowContext::generate_show_instance(
     _ =>
       match vt {
         ValueData(name, targs) =>
-          match dctx.find_data(name) {
-            Some(data) => self.generate_show_instance_data(dctx, data, targs)
-            None =>
-              raise EffektError::Fatal(
-                "Extern type '\{name.name().name}', does not have a manual show implementation",
-              )
+          if dctx.find_data(name) is Some(data) {
+            self.generate_show_instance_data(dctx, data, targs)
+          } else {
+            raise EffektError::Fatal(
+              "Extern type '\{name.name().name}', does not have a manual show implementation",
+            )
           }
         ValueVar(name) => {
           // A type parameter: look up what it stands for. Note that upstream
@@ -525,15 +519,14 @@ fn ShowContext::generate_show_instance(
               "Too much type indirection over show, cannot lookup '\{name.name().name}'",
             )
           }
-          match self.show_names.get(value_type_key(lookup)) {
-            Some(_) => None
-            None => {
-              let instance = self.generate_show_instance(dctx, lookup)
-              if instance is Some(defn) {
-                self.show_defns.set(value_type_key(vt), defn)
-              }
-              instance
+          if self.show_names.get(value_type_key(lookup)) is Some(_) {
+            None
+          } else {
+            let instance = self.generate_show_instance(dctx, lookup)
+            if instance is Some(defn) {
+              self.show_defns.set(value_type_key(vt), defn)
             }
+            instance
           }
         }
         ValueBoxed(_, _) =>
@@ -640,12 +633,12 @@ fn ShowContext::constructor_vparams(
     match lookup {
       ValueData(_, _) => out.push(ValueParam(field.id, lookup))
       ValueVar(name) =>
-        match self.tparam_lookup.get(name.uid()) {
-          Some(t) => out.push(ValueParam(field.id, t))
-          None =>
-            raise EffektError::Internal(
-              "Was not able to lookup var: \{name.name().name}",
-            )
+        if self.tparam_lookup.get(name.uid()) is Some(t) {
+          out.push(ValueParam(field.id, t))
+        } else {
+          raise EffektError::Internal(
+            "Was not able to lookup var: \{name.name().name}",
+          )
         }
       ValueBoxed(_, _) => out.push(ValueParam(field.id, lookup))
     }
@@ -664,12 +657,12 @@ fn ShowContext::lookup_type(
     ValueData(name, targs) =>
       ValueData(name, targs.map(t => self.lookup_type(t)))
     ValueVar(name) =>
-      match self.tparam_lookup.get(name.uid()) {
-        Some(t) => t
-        None =>
-          raise EffektError::Internal(
-            "Was not able to lookup type parameter '\{name.name().name}'",
-          )
+      if self.tparam_lookup.get(name.uid()) is Some(t) {
+        t
+      } else {
+        raise EffektError::Internal(
+          "Was not able to lookup type parameter '\{name.name().name}'",
+        )
       }
     ValueBoxed(_, _) => vt
   }
@@ -880,29 +873,26 @@ fn ShowContext::transform_stmt(
       } else {
         None
       }
-      match targ {
-        Some(targ) => {
-          // We need to wrap here, because vargs might have been extern show
-          // calls that are now not; this might happen everywhere we directly
-          // transform an expression.
-          let vargs_ = vargs.map(e => self.transform_expr(dctx, e))
-          self.with_bindings(() => {
-            Val(
-              [id],
-              App(BlockVar(self.get_show_block_var(dctx, targ)), [], vargs_, []),
-              self.transform_stmt(dctx, body),
-            )
-          })
-        }
-        None => {
-          let binding_ = self.transform_expr(
-            dctx,
-            PureApp(block_var, targs, vargs),
+      if targ is Some(targ) {
+        // We need to wrap here, because vargs might have been extern show
+        // calls that are now not; this might happen everywhere we directly
+        // transform an expression.
+        let vargs_ = vargs.map(e => self.transform_expr(dctx, e))
+        self.with_bindings(() => {
+          Val(
+            [id],
+            App(BlockVar(self.get_show_block_var(dctx, targ)), [], vargs_, []),
+            self.transform_stmt(dctx, body),
           )
-          self.with_bindings(() => {
-            Let(id, binding_, self.transform_stmt(dctx, body))
-          })
-        }
+        })
+      } else {
+        let binding_ = self.transform_expr(
+          dctx,
+          PureApp(block_var, targs, vargs),
+        )
+        self.with_bindings(() => {
+          Let(id, binding_, self.transform_stmt(dctx, body))
+        })
       }
     }
     Let(id, binding, body) => {
@@ -922,37 +912,34 @@ fn ShowContext::transform_stmt(
       } else {
         None
       }
-      match targ {
-        Some(targ) => {
-          let vargs_ = vargs.map(e => self.transform_expr(dctx, e))
-          let bargs_ = bargs.map(b => self.transform_block(dctx, b))
-          self.with_bindings(() => {
-            Val(
-              [id],
-              App(
-                BlockVar(self.get_show_block_var(dctx, targ)),
-                [],
-                vargs_,
-                bargs_,
-              ),
-              self.transform_stmt(dctx, body),
-            )
-          })
-        }
-        None => {
-          let vargs_ = vargs.map(e => self.transform_expr(dctx, e))
-          let bargs_ = bargs.map(b => self.transform_block(dctx, b))
-          self.with_bindings(() => {
-            ImpureApp(
-              id,
-              block_var,
-              targs,
+      if targ is Some(targ) {
+        let vargs_ = vargs.map(e => self.transform_expr(dctx, e))
+        let bargs_ = bargs.map(b => self.transform_block(dctx, b))
+        self.with_bindings(() => {
+          Val(
+            [id],
+            App(
+              BlockVar(self.get_show_block_var(dctx, targ)),
+              [],
               vargs_,
               bargs_,
-              self.transform_stmt(dctx, body),
-            )
-          })
-        }
+            ),
+            self.transform_stmt(dctx, body),
+          )
+        })
+      } else {
+        let vargs_ = vargs.map(e => self.transform_expr(dctx, e))
+        let bargs_ = bargs.map(b => self.transform_block(dctx, b))
+        self.with_bindings(() => {
+          ImpureApp(
+            id,
+            block_var,
+            targs,
+            vargs_,
+            bargs_,
+            self.transform_stmt(dctx, body),
+          )
+        })
       }
     }
     Def(id, block, body) =>
@@ -1067,24 +1054,18 @@ fn ShowContext::transform_expr(
       } else {
         None
       }
-      match targ {
-        Some(targ) => {
-          let stmt = App(
-            BlockVar(self.get_show_block_var(dctx, targ)),
-            [],
-            vargs.map(e => self.transform_expr(dctx, e)),
-            [],
-          )
-          let let_id = Sym::tmp_value("showApp")
-          self.emit(let_id, stmt)
-          ValueVar(let_id, t_string())
-        }
-        None =>
-          PureApp(
-            block_var,
-            targs,
-            vargs.map(e => self.transform_expr(dctx, e)),
-          )
+      if targ is Some(targ) {
+        let stmt = App(
+          BlockVar(self.get_show_block_var(dctx, targ)),
+          [],
+          vargs.map(e => self.transform_expr(dctx, e)),
+          [],
+        )
+        let let_id = Sym::tmp_value("showApp")
+        self.emit(let_id, stmt)
+        ValueVar(let_id, t_string())
+      } else {
+        PureApp(block_var, targs, vargs.map(e => self.transform_expr(dctx, e)))
       }
     }
     Literal(value, annotated_type) => Literal(value, annotated_type)

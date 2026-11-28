@@ -493,34 +493,28 @@ fn tail_positions(s : Stmt) -> TailPositions? raise EffektError {
 ///|
 /// Whether every use of `id` in `s` is a call to it in tail position.
 fn tail_called_only(id : Sym, s : Stmt) -> Bool raise EffektError {
-  match tail_positions(s) {
-    Some(positions) =>
-      !positions.before.contains(id) &&
-      positions.all(child => tail_called_only(id, child))
-    None =>
-      match frame_of(s) {
-        // a `var` or a region is popped by the answer, so a call under one is
-        // still a tail call
-        Some(frame) =>
-          if frame.is_delimiter {
-            !s.free().contains(id)
-          } else {
-            !frame.before.contains(id) && tail_called_only(id, frame.body)
-          }
-        None =>
-          match s {
-            // the only permitted occurrence: a tail call, whose arguments must
-            // not mention it again
-            App(Block::BlockVar(callee), _, vargs, bargs) =>
-              if callee.id.uid() == id.uid() {
-                !vargs.any(v => v.free().contains(id)) &&
-                !bargs.any(b => b.free().contains(id))
-              } else {
-                !s.free().contains(id)
-              }
-            other => !other.free().contains(id)
-          }
-      }
+  if tail_positions(s) is Some(positions) {
+    !positions.before.contains(id) &&
+    positions.all(child => tail_called_only(id, child))
+  } else if frame_of(s) is Some(frame) {
+    if frame.is_delimiter {
+      !s.free().contains(id)
+    } else {
+      !frame.before.contains(id) && tail_called_only(id, frame.body)
+    }
+  } else {
+    match s {
+      // the only permitted occurrence: a tail call, whose arguments must
+      // not mention it again
+      App(Block::BlockVar(callee), _, vargs, bargs) =>
+        if callee.id.uid() == id.uid() {
+          !vargs.any(v => v.free().contains(id)) &&
+          !bargs.any(b => b.free().contains(id))
+        } else {
+          !s.free().contains(id)
+        }
+      other => !other.free().contains(id)
+    }
   }
 }
 
@@ -836,63 +830,48 @@ fn reuse_go(
   s : Stmt,
   transparents : Map[Int32, Sym],
 ) -> Stmt? raise EffektError {
-  match tail_positions(s) {
-    Some(positions) => {
-      // `k` escapes into a binding
-      guard !positions.before.contains(shift.k) else { return None }
-      let extended = sym_set_union(
-        transparents,
-        sym_set(positions.transparents),
-      )
-      let bail = Bail()
-      let rewritten = positions.rewrite(child => {
-        match reuse_go(shift, at_prompt, child, extended) {
-          Some(result) => result
-          None => {
-            bail.abort()
-            child
-          }
-        }
-      })
-      if bail.aborted {
-        None
+  if tail_positions(s) is Some(positions) {
+    // `k` escapes into a binding
+    guard !positions.before.contains(shift.k) else { return None }
+    let extended = sym_set_union(transparents, sym_set(positions.transparents))
+    let bail = Bail()
+    let rewritten = positions.rewrite(child => {
+      if reuse_go(shift, at_prompt, child, extended) is Some(result) {
+        result
       } else {
-        Some(retype_answer(rewritten, shift.result))
+        bail.abort()
+        child
       }
+    })
+    if bail.aborted {
+      None
+    } else {
+      Some(retype_answer(rewritten, shift.result))
     }
-    None =>
-      match shift.resume_of(s) {
-        // [[ resume(k){s} ]] = s
-        Some(resumed) =>
-          if !resumed.free().contains(shift.k) {
-            Some(resumed)
-          } else {
-            None
-          }
-        None =>
-          match frame_of(s) {
-            // a `var` or a region is popped by the answer, so it stands above; a
-            // nested `reset` only at the prompt, since an abort to it is an exit
-            Some(frame) =>
-              if (!frame.is_delimiter || at_prompt) &&
-                !frame.before.contains(shift.k) &&
-                !shift.observes(frame.names, frame.body) {
-                reuse_go(shift, at_prompt, frame.body, transparents).map(result => {
-                  frame.rebuild(result)
-                })
-              } else if s.free().contains(shift.k) {
-                None
-              } else {
-                reuse_leaf(shift, at_prompt, s, transparents)
-              }
-            None =>
-              if s.free().contains(shift.k) {
-                None
-              } else {
-                reuse_leaf(shift, at_prompt, s, transparents)
-              }
-          }
-      }
+  } else if shift.resume_of(s) is Some(resumed) {
+    if !resumed.free().contains(shift.k) {
+      Some(resumed)
+    } else {
+      None
+    }
+  } else if frame_of(s) is Some(frame) {
+    // a `var` or a region is popped by the answer, so it stands above; a
+    // nested `reset` only at the prompt, since an abort to it is an exit
+    if (!frame.is_delimiter || at_prompt) &&
+      !frame.before.contains(shift.k) &&
+      !shift.observes(frame.names, frame.body) {
+      reuse_go(shift, at_prompt, frame.body, transparents).map(result => {
+        frame.rebuild(result)
+      })
+    } else if s.free().contains(shift.k) {
+      None
+    } else {
+      reuse_leaf(shift, at_prompt, s, transparents)
+    }
+  } else if s.free().contains(shift.k) {
+    None
+  } else {
+    reuse_leaf(shift, at_prompt, s, transparents)
   }
 }
 
@@ -1022,34 +1001,33 @@ fn joinpoint(
       ValueParam(Sym::tmp_value("y"), tpe)
     })
     let results = Return(ys.map(y => Expr::ValueVar(y.id, y.tpe)))
-    match frames(results) {
-      None => None
-      Some(body) => {
-        let j_def = BlockLit::BlockLit([], [], ys, [], body)
-        let j_var = Block::BlockVar(
-          BlockVar::BlockVar(j, j_def.infer_type(), j_def.infer_capt()),
-        )
-        let scoped = scope((s : Stmt) => {
-          match s {
-            Return(exprs) =>
-              if entering(s) {
-                App(j_var, [], exprs, [])
-              } else {
-                bail.abort()
-                Return([])
-              }
-            _ => {
+    if frames(results) is Some(body) {
+      let j_def = BlockLit::BlockLit([], [], ys, [], body)
+      let j_var = Block::BlockVar(
+        BlockVar::BlockVar(j, j_def.infer_type(), j_def.infer_capt()),
+      )
+      let scoped = scope((s : Stmt) => {
+        match s {
+          Return(exprs) =>
+            if entering(s) {
+              App(j_var, [], exprs, [])
+            } else {
               bail.abort()
               Return([])
             }
+          _ => {
+            bail.abort()
+            Return([])
           }
-        })
-        if bail.aborted {
-          None
-        } else {
-          Some(Def(j, Block::BlockLit(j_def), scoped))
         }
+      })
+      if bail.aborted {
+        None
+      } else {
+        Some(Def(j, Block::BlockLit(j_def), scoped))
       }
+    } else {
+      None
     }
   }
 
@@ -1064,27 +1042,26 @@ fn joinpoint(
     let callee = Block::BlockVar(
       BlockVar::BlockVar(s, s_param.tpe, CaptureSetOf([s_capt])),
     )
-    match frames(App(callee, [], [], [])) {
-      None => None
-      Some(body) => {
-        let j_def = BlockLit::BlockLit([], [s_capt], [], [s_param], body)
-        let j_var = Block::BlockVar(
-          BlockVar::BlockVar(j, j_def.infer_type(), j_def.infer_capt()),
-        )
-        let scoped = scope((stmt : Stmt) => {
-          if !entering(stmt) {
-            bail.abort()
-          }
-          App(j_var, [], [], [
-            Block::BlockLit(BlockLit::BlockLit([], [], [], [], stmt)),
-          ])
-        })
-        if bail.aborted {
-          None
-        } else {
-          Some(Def(j, Block::BlockLit(j_def), scoped))
+    if frames(App(callee, [], [], [])) is Some(body) {
+      let j_def = BlockLit::BlockLit([], [s_capt], [], [s_param], body)
+      let j_var = Block::BlockVar(
+        BlockVar::BlockVar(j, j_def.infer_type(), j_def.infer_capt()),
+      )
+      let scoped = scope((stmt : Stmt) => {
+        if !entering(stmt) {
+          bail.abort()
         }
+        App(j_var, [], [], [
+          Block::BlockLit(BlockLit::BlockLit([], [], [], [], stmt)),
+        ])
+      })
+      if bail.aborted {
+        None
+      } else {
+        Some(Def(j, Block::BlockLit(j_def), scoped))
       }
+    } else {
+      None
     }
   }
 
@@ -1114,43 +1091,37 @@ fn jumps_to_join(
   jump : (Stmt) -> Stmt raise EffektError,
   transparents : Map[Int32, Sym],
 ) -> Stmt raise EffektError {
-  match tail_positions(s) {
-    Some(positions) => {
-      let extended = sym_set_union(
-        transparents,
-        sym_set(positions.transparents),
-      )
-      retype_answer(
-        positions.rewrite(child => jumps_to_join(prompt, child, jump, extended)),
-        prompt.answer,
-      )
+  if tail_positions(s) is Some(positions) {
+    let extended = sym_set_union(transparents, sym_set(positions.transparents))
+    retype_answer(
+      positions.rewrite(child => jumps_to_join(prompt, child, jump, extended)),
+      prompt.answer,
+    )
+  } else {
+    if prompt.shift_of(s) is Some(shift) {
+      if shift.resumes_only() {
+        return shift.replace_resumptions(jump)
+      }
     }
-    None => {
-      if prompt.shift_of(s) is Some(shift) {
-        if shift.resumes_only() {
-          return shift.replace_resumptions(jump)
+    match s {
+      // [[ f(…) ]] = f(…), a tail call to a block only ever tail-called
+      App(Block::BlockVar(f), targs, vargs, bargs) if transparents.contains(
+          f.id.uid(),
+        ) =>
+        match f.annotated_tpe {
+          FunctionType(tps, cps, vps, bps, _) =>
+            App(
+              Block::BlockVar({
+                ..f,
+                annotated_tpe: FunctionType(tps, cps, vps, bps, prompt.answer),
+              }),
+              targs,
+              vargs,
+              bargs,
+            )
+          _ => jumps_to_join_leaf(prompt, s, jump)
         }
-      }
-      match s {
-        // [[ f(…) ]] = f(…), a tail call to a block only ever tail-called
-        App(Block::BlockVar(f), targs, vargs, bargs) if transparents.contains(
-            f.id.uid(),
-          ) =>
-          match f.annotated_tpe {
-            FunctionType(tps, cps, vps, bps, _) =>
-              App(
-                Block::BlockVar({
-                  ..f,
-                  annotated_tpe: FunctionType(tps, cps, vps, bps, prompt.answer),
-                }),
-                targs,
-                vargs,
-                bargs,
-              )
-            _ => jumps_to_join_leaf(prompt, s, jump)
-          }
-        _ => jumps_to_join_leaf(prompt, s, jump)
-      }
+      _ => jumps_to_join_leaf(prompt, s, jump)
     }
   }
 }
@@ -1212,34 +1183,38 @@ fn reduce_shifts(
   // 1) a shift to `prompt`, with nothing left between it and the prompt
   if prompt.shift_of(s) is Some(shift) {
     // 1a) in place, since any exit is the answer already
-    return match reuse(shift, true) {
-      Some(result) => result
-      None =>
-        // 1b) copied into a join point, if no `var` or a region lies above
-        if joinable {
-          // 1c) else left alone
-          copy(Continuation(prompt, None), shift, blocked).unwrap_or(s)
-        } else {
-          s
-        }
+    return if reuse(shift, true) is Some(result) {
+      result
+      // 1b) copied into a join point, if no `var` or a region lies above
+    } else if joinable {
+      // 1c) else left alone
+      copy(Continuation(prompt, None), shift, blocked).unwrap_or(s)
+    } else {
+      s
     }
   }
   // 2) a `val` frame over a shift to `prompt`, with no `var` or a region above
   if val_with_shifts(prompt, s) is Some((ys, binding, rest, shifts)) {
     if joinable {
       let continuation = Continuation(prompt, Some((ys, rest)))
-      return match
-        joinpoint(continuation, binding.infer_type(), shifts, blocked, jump => {
+      let joined = joinpoint(
+        continuation,
+        binding.infer_type(),
+        shifts,
+        blocked,
+        jump => {
           reduce_shifts(
             prompt,
             jumps_to_join(prompt, binding, jump, Map([])),
             true,
             blocked,
           )
-        }) {
-        Some(result) => result
-        None => Val(ys, binding, reduce_shifts(prompt, rest, joinable, blocked))
+        },
+      )
+      if joined is Some(result) {
+        return result
       }
+      return Val(ys, binding, reduce_shifts(prompt, rest, joinable, blocked))
     }
   }
   // 3) a `var` or a region is popped by the answer, so the shifts below it still
@@ -1248,10 +1223,10 @@ fn reduce_shifts(
     return frame.rebuild(reduce_shifts(prompt, frame.body, false, blocked))
   }
   // 4) anything else pushes nothing, so continue into its tail positions
-  match tail_positions(s) {
-    Some(positions) =>
-      positions.rewrite(child => reduce_shifts(prompt, child, joinable, blocked))
-    None => s
+  if tail_positions(s) is Some(positions) {
+    positions.rewrite(child => reduce_shifts(prompt, child, joinable, blocked))
+  } else {
+    s
   }
 }
 
@@ -1278,24 +1253,27 @@ fn val_with_shifts(
 /// The shifts to `prompt` that can be joined, standing in `s` under `val` frames
 /// only.
 fn shifts_to(prompt : Prompt, s : Stmt) -> Array[ShiftInfo] raise EffektError {
-  match prompt.shift_of(s) {
-    Some(shift) => if shift.resumes_only() { [shift] } else { [] }
-    None =>
-      match s {
-        Val(_, binding, body) =>
-          shifts_to(prompt, binding) + shifts_to(prompt, body)
-        _ =>
-          match tail_positions(s) {
-            Some(positions) => {
-              let out = positions
-                .tails()
-                .map(child => shifts_to(prompt, child))
-                .flatten()
-              out
-            }
-            None => []
-          }
-      }
+  if prompt.shift_of(s) is Some(shift) {
+    if shift.resumes_only() {
+      [shift]
+    } else {
+      []
+    }
+  } else {
+    match s {
+      Val(_, binding, body) =>
+        shifts_to(prompt, binding) + shifts_to(prompt, body)
+      _ =>
+        if tail_positions(s) is Some(positions) {
+          let out = positions
+            .tails()
+            .map(child => shifts_to(prompt, child))
+            .flatten()
+          out
+        } else {
+          []
+        }
+    }
   }
 }
 
@@ -1320,15 +1298,15 @@ fn reduce_rewriter(blocked : Map[Int32, Sym]) -> Rewrite {
         //    inner shifts first:
         //    [[ shift(p) { {k} => B[resume(k){s}] } ]] ~> B[s] if every exit resumes
         Shift(prompt, _, _) =>
-          match shift_info_of(s) {
-            Some(shift) =>
-              if blocked.contains(prompt.id.uid()) {
-                None
-              } else {
-                let inner = shift.with_body(rewrite.rewrite_stmt(shift.body()))
-                Some(reuse(inner, false).unwrap_or(inner.shift))
-              }
-            None => None
+          if shift_info_of(s) is Some(shift) {
+            if blocked.contains(prompt.id.uid()) {
+              None
+            } else {
+              let inner = shift.with_body(rewrite.rewrite_stmt(shift.body()))
+              Some(reuse(inner, false).unwrap_or(inner.shift))
+            }
+          } else {
+            None
           }
         Reset(lit) =>
           match lit.bparams {

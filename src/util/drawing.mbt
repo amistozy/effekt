@@ -42,11 +42,7 @@ priv enum Lead {
 ///|
 fn Lead::text(self : Lead) -> String {
   match self {
-    Bullet(kind) =>
-      match kind {
-        Some(k) => "* " + k.word()
-        None => "* "
-      }
+    Bullet(kind) => if kind is Some(k) { "* " + k.word() } else { "* " }
     Hang => "  "
   }
 }
@@ -167,9 +163,10 @@ fn excerpt_of(span : Span) -> Excerpt? {
 ///|
 /// The excerpt of a message's own span, if it has one.
 fn excerpts_of(m : Message) -> Array[Excerpt] {
-  match excerpt_of(m.span) {
-    Some(e) => [e]
-    None => []
+  if excerpt_of(m.span) is Some(e) {
+    [e]
+  } else {
+    []
   }
 }
 
@@ -216,9 +213,10 @@ fn Drawing::excerpt_line(
   claim : String?,
 ) -> Unit {
   self.code(excerpt.span, excerpt.code)
-  let marker = match claim {
-    Some(text) => excerpt.marker + " " + text
-    None => excerpt.marker
+  let marker = if claim is Some(text) {
+    excerpt.marker + " " + text
+  } else {
+    excerpt.marker
   }
   self.text(marker)
 }
@@ -228,9 +226,10 @@ fn Drawing::excerpt_line(
 /// hanging off the carets, then its body one level deeper (upstream
 /// `Block.Nested`).
 fn Drawing::nested(self : Drawing, m : Message) -> Unit {
-  match excerpt_of(m.span) {
-    Some(e) => self.excerpt_line(e, Some(m.claim()))
-    None => self.text(m.claim())
+  if excerpt_of(m.span) is Some(e) {
+    self.excerpt_line(e, Some(m.claim()))
+  } else {
+    self.text(m.claim())
   }
   self.children(() => self.deeper(() => self.body(m)))
 }
@@ -240,15 +239,12 @@ fn Drawing::nested(self : Drawing, m : Message) -> Unit {
 /// the bullet goes on the candidate's *declaration*, which is underlined with
 /// its identifier, and the diagnostics that rejected it hang below it.
 fn Drawing::candidate(self : Drawing, c : Candidate) -> Unit {
-  match excerpt_of(c.declaration) {
-    Some(e) => {
-      self.item(None, () => self.excerpt_line(e, None))
-      self.deeper(() => self.blocks(c.errors))
-    }
-    None => {
-      self.item(None, () => self.text(c.text))
-      self.deeper(() => self.blocks(c.errors))
-    }
+  if excerpt_of(c.declaration) is Some(e) {
+    self.item(None, () => self.excerpt_line(e, None))
+    self.deeper(() => self.blocks(c.errors))
+  } else {
+    self.item(None, () => self.text(c.text))
+    self.deeper(() => self.blocks(c.errors))
   }
 }
 
@@ -322,9 +318,10 @@ fn spans(block : BlockRef) -> Bool {
       c.errors.any(e => excerpt_count(e) > 0)
     Nested(m) => excerpt_count(m) > 0
     Item(Note(_, at)) =>
-      match at {
-        Some(span) => excerpt_of(span) is Some(_)
-        None => false
+      if at is Some(span) {
+        excerpt_of(span) is Some(_)
+      } else {
+        false
       }
     Item(Help(_)) => false
   }
@@ -408,9 +405,10 @@ fn render_lines(
     match line {
       Code(span, depth, lead, code) => {
         let source = span.source
-        let labelled = match previous {
-          Some(prev) => prev.name != source.name
-          None => true
+        let labelled = if previous is Some(prev) {
+          prev.name != source.name
+        } else {
+          true
         }
         let location = if labelled {
           let place = place_text(span)
@@ -459,8 +457,9 @@ fn blank_guides(depth : Int32) -> String {
 
 ///|
 fn lead_text(lead : Lead?) -> String {
-  match lead {
-    Some(l) => l.text()
-    None => ""
+  if lead is Some(l) {
+    l.text()
+  } else {
+    ""
   }
 }

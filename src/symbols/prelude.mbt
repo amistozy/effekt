@@ -9,8 +9,9 @@ pub fn[T] or_else(
   a : T?,
   b : () -> T? raise EffektError,
 ) -> T? raise EffektError {
-  match a {
-    Some(_) => a
-    None => b()
+  if a is Some(_) {
+    a
+  } else {
+    b()
   }
 }

@@ -69,39 +69,38 @@ fn Typer::check_expr_as_block_kind(
         }
         @symbols.ValueType::ValueTypeRef(x) =>
           if self.st.u.is_type_var(x) {
-            match hint {
-              Some(h) => {
-                let (arity, ret_tpe) = h
-                let vps : Array[ValueType] = []
-                for _ in 0..<arity {
-                  vps.push(
-                    @symbols.ValueType::ValueTypeRef(
-                      self.fresh_type_var(
-                        Sym::type_param(Name::local("_"), Span::missing()),
-                      ),
+            if hint is Some(h) {
+              let (arity, ret_tpe) = h
+              let vps : Array[ValueType] = []
+              for _ in 0..<arity {
+                vps.push(
+                  @symbols.ValueType::ValueTypeRef(
+                    self.fresh_type_var(
+                      Sym::type_param(Name::local("_"), Span::missing()),
                     ),
-                  )
-                }
-                let partial_fn = @symbols.BlockType::FunctionType(
-                  [],
-                  [],
-                  vps,
-                  [],
-                  ret_tpe,
-                  Effects::empty(),
+                  ),
                 )
-                let capt_var = @symbols.Captures::CaptVar(
-                  self.fresh_capt_var("unbox"),
-                )
-                self.match_expected(
-                  res.tpe,
-                  @symbols.ValueType::BoxedType(partial_fn, capt_var),
-                  None,
-                )
-                self.using_capture(capt_var)
-                TyRes(partial_fn, res.effs)
               }
-              None => self.abort_message(self.unbox_error(e, res.tpe))
+              let partial_fn = @symbols.BlockType::FunctionType(
+                [],
+                [],
+                vps,
+                [],
+                ret_tpe,
+                Effects::empty(),
+              )
+              let capt_var = @symbols.Captures::CaptVar(
+                self.fresh_capt_var("unbox"),
+              )
+              self.match_expected(
+                res.tpe,
+                @symbols.ValueType::BoxedType(partial_fn, capt_var),
+                None,
+              )
+              self.using_capture(capt_var)
+              TyRes(partial_fn, res.effs)
+            } else {
+              self.abort_message(self.unbox_error(e, res.tpe))
             }
           } else {
             self.abort_message(self.unbox_error(e, res.tpe))
@@ -135,18 +134,18 @@ fn Typer::check_expr_as_block_kind(
     @source.TermKind::MethodCall(_, _, _, _, _) =>
       self.panic("Nested capability selection not yet supported")
     @source.TermKind::BlockLiteral(_, _, _, _) =>
-      match expected {
-        Some(t) =>
-          match t {
-            @symbols.BlockType::FunctionType(_, _, _, _, _, _) =>
-              self.check_function_argument(e, t)
-            _ =>
-              self.abort(
-                e.span,
-                "Block literal has a function type, but expected type is: \{t}",
-              )
-          }
-        None => self.infer_function_argument(e)
+      if expected is Some(t) {
+        match t {
+          @symbols.BlockType::FunctionType(_, _, _, _, _, _) =>
+            self.check_function_argument(e, t)
+          _ =>
+            self.abort(
+              e.span,
+              "Block literal has a function type, but expected type is: \{t}",
+            )
+        }
+      } else {
+        self.infer_function_argument(e)
       }
     _ => self.abort(e.span, "Expected block, but got an expression.")
   }
@@ -157,17 +156,19 @@ fn Typer::check_expr_as_block_kind(
 /// reports a declared type that does not match at `Context.at(param)`, which
 /// spans the whole parameter.
 fn value_param_span(p : @source.ValueParam) -> Span {
-  match p.tpe {
-    Some(t) => p.id.span.to_span(t.span)
-    None => p.id.span
+  if p.tpe is Some(t) {
+    p.id.span.to_span(t.span)
+  } else {
+    p.id.span
   }
 }
 
 ///|
 fn block_param_span(p : @source.BlockParam) -> Span {
-  match p.tpe {
-    Some(t) => p.id.span.to_span(t.span)
-    None => p.id.span
+  if p.tpe is Some(t) {
+    p.id.span.to_span(t.span)
+  } else {
+    p.id.span
   }
 }
 
@@ -294,12 +295,11 @@ fn Typer::check_function_argument(
         let p = vparams[i]
         let sym = self.symbol_of_def(p.id)
         let adjusted = type_subst.substitute_value(vps[i])
-        let tpe = match symbol_value_type(sym) {
-          Some(got) => {
-            self.match_declared_value(got, adjusted, value_param_span(p))
-            got
-          }
-          None => adjusted
+        let tpe = if symbol_value_type(sym) is Some(got) {
+          self.match_declared_value(got, adjusted, value_param_span(p))
+          got
+        } else {
+          adjusted
         }
         self.bind_value(sym, tpe)
         value_types.push(tpe)
@@ -310,12 +310,11 @@ fn Typer::check_function_argument(
         let sym = self.symbol_of_def(p.id)
         let capture = self.capture_of_block_param(p)
         let adjusted = type_subst.substitute_block(bps[i])
-        let tpe = match symbol_block_type(sym) {
-          Some(got) => {
-            self.match_declared(got, adjusted, block_param_span(p))
-            got
-          }
-          None => adjusted
+        let tpe = if symbol_block_type(sym) is Some(got) {
+          self.match_declared(got, adjusted, block_param_span(p))
+          got
+        } else {
+          adjusted
         }
         self.bind_block(sym, tpe)
         self.bind_capture(sym, @symbols.Captures::CaptureSetOf([capture]))
@@ -409,13 +408,13 @@ fn Typer::infer_function_argument(
       let value_types : Array[ValueType] = []
       for p in vparams {
         let sym = self.symbol_of_def(p.id)
-        let tpe = match symbol_value_type(sym) {
-          Some(t) => t
-          None =>
-            self.abort(
-              p.id.span,
-              "Value parameter \{p.id.name} of a block literal is ambiguous, please provide a type annotation.",
-            )
+        let tpe = if symbol_value_type(sym) is Some(t) {
+          t
+        } else {
+          self.abort(
+            p.id.span,
+            "Value parameter \{p.id.name} of a block literal is ambiguous, please provide a type annotation.",
+          )
         }
         self.bind_value(sym, tpe)
         value_types.push(tpe)
@@ -423,13 +422,13 @@ fn Typer::infer_function_argument(
       let block_types : Array[BlockType] = []
       for p in bparams {
         let sym = self.symbol_of_def(p.id)
-        let tpe = match symbol_block_type(sym) {
-          Some(t) => t
-          None =>
-            self.abort(
-              p.id.span,
-              "Block parameter \{p.id.name} of a block literal is ambiguous, please provide a type annotation.",
-            )
+        let tpe = if symbol_block_type(sym) is Some(t) {
+          t
+        } else {
+          self.abort(
+            p.id.span,
+            "Block parameter \{p.id.name} of a block literal is ambiguous, please provide a type annotation.",
+          )
         }
         self.bind_block(sym, tpe)
         block_types.push(tpe)
@@ -442,10 +441,10 @@ fn Typer::infer_function_argument(
       })
       let distinct_effs = res.effs.distinct()
       let capabilities = canonical_order(distinct_effs.effects).map(e => {
-        match caps.get(interface_key(e)) {
-          Some(cap) => cap
-          None =>
-            self.fresh_capability_for(e, Sym::capture_param(effect_name(e)))
+        if caps.get(interface_key(e)) is Some(cap) {
+          cap
+        } else {
+          self.fresh_capability_for(e, Sym::capture_param(effect_name(e)))
         }
       })
       self.bind_capabilities(node.uid, capabilities)
@@ -541,18 +540,19 @@ fn Typer::check_op_clause(
       found_op = Some(o)
     }
   }
-  let declared_op = match found_op {
-    Some(o) => o
-    None =>
-      self.abort(
-        clause.span,
-        "Operation \{clause.id.name} not defined in \{interface.name().name}.",
-      )
+  let declared_op = if found_op is Some(o) {
+    o
+  } else {
+    self.abort(
+      clause.span,
+      "Operation \{clause.id.name} not defined in \{interface.name().name}.",
+    )
   }
   let declared = self.lookup_function_type(declared_op)
-  let view = match declared_op.as_callable() {
-    Some(v) => v
-    None => self.abort(clause.span, "Expected an operation symbol.")
+  let view = if declared_op.as_callable() is Some(v) {
+    v
+  } else {
+    self.abort(clause.span, "Expected an operation symbol.")
   }
 
   if clause.ret is Some(t) && t.kind is @source.TypeKind::Effectful(_, _) {
@@ -607,25 +607,22 @@ fn Typer::check_op_clause(
   // object operation, which does not. Both checks have to run before the
   // instantiation below: it asserts that the capture parameters line up with the
   // declaration, which is exactly what the arity check is about.
-  match continuation {
-    // an object implementation: the block parameters are bound by the
-    // definition itself, not by `resume`
-    None =>
-      self.assert_arity(
+  if continuation is Some(_) {
+    if !clause.bparams.is_empty() {
+      self.error(
         clause.span,
-        "block parameters",
-        clause.bparams.length(),
-        declared_bparams.length(),
-        clause.id.name,
+        "Block parameters are bound by resume and not the effect operation itself",
       )
+    }
+  } else {
+    self.assert_arity(
+      clause.span,
+      "block parameters",
+      clause.bparams.length(),
+      declared_bparams.length(),
+      clause.id.name,
+    )
     // a handler implementation: `resume` binds the block parameters
-    Some(_) =>
-      if !clause.bparams.is_empty() {
-        self.error(
-          clause.span,
-          "Block parameters are bound by resume and not the effect operation itself",
-        )
-      }
   }
 
   // The capture parameters of the instantiation: one per declared block
@@ -634,9 +631,10 @@ fn Typer::check_op_clause(
   // block parameters through `resume`, so they come from the *declaration* and
   // keep its names; an object implementation binds them itself, so they are the
   // captures the namer gave the clause's own parameters.
-  let cparams_for_blocks : Array[Sym] = match continuation {
-    None => clause.bparams.map(p => self.capture_of_block_param(p))
-    Some(_) => declared_bparams.map(p => Sym::capture_param(p.name()))
+  let cparams_for_blocks : Array[Sym] = if continuation is Some(_) {
+    declared_bparams.map(p => Sym::capture_param(p.name()))
+  } else {
+    clause.bparams.map(p => self.capture_of_block_param(p))
   }
   let cparams_for_effects = canonical.map(t => {
     Sym::capture_param(effect_name(t))
@@ -683,14 +681,13 @@ fn Typer::check_op_clause(
           // capability — and therefore captures it — instead of inventing a
           // private one, which is what makes its type `Bi at {s}` (upstream
           // `TryLexicalCapabilityFor`, see `neg/issue603`).
-          match self.st.cap_scope.bound_capability_for(t) {
-            Some(cap) => {
-              self.using_capture(
-                @symbols.Captures::CaptureSetOf([capture_of_capability(cap)]),
-              )
-              cap
-            }
-            None => self.fresh_capability_for(t, c)
+          if self.st.cap_scope.bound_capability_for(t) is Some(cap) {
+            self.using_capture(
+              @symbols.Captures::CaptureSetOf([capture_of_capability(cap)]),
+            )
+            cap
+          } else {
+            self.fresh_capability_for(t, c)
           }
         })
       let body_region = @symbols.Captures::CaptVar(
@@ -836,13 +833,10 @@ fn Typer::check_try_handle(
   let provided_capabilities : Array[Sym] = []
   for h in handlers {
     let effect = self.resolve_block_ref(h.implementation.interface)
-    let capability = match h.capability {
-      Some(bp) => self.symbol_of_def(bp.id)
-      None =>
-        self.fresh_capability_for(
-          effect,
-          Sym::capture_param(effect_name(effect)),
-        )
+    let capability = if h.capability is Some(bp) {
+      self.symbol_of_def(bp.id)
+    } else {
+      self.fresh_capability_for(effect, Sym::capture_param(effect_name(effect)))
     }
     let tpe = self.lookup_block(capability)
     self.bind_block(capability, tpe)

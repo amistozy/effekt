@@ -408,68 +408,60 @@ pub fn markdown_program(text : String) -> String {
   let mut fence : FenceType? = None
   let mut repls = 0
   for line in lines {
-    match parse_fence(line) {
-      Some(f) =>
-        if f.opts.contains("ignore") {
-          fence = Some(FenceIgnore)
-          out.push("")
-        } else if f.opts.contains("repl") {
-          fence = Some(FenceRepl)
-          // the opening fence becomes the wrapper's header, at its own line
-          out.push("def repl\{repls}() = {")
-          repls += 1
-        } else {
-          match fence {
-            // the opening fence: the language decides what happens to the body
-            None => {
-              fence = match f.lang {
-                Some(l) =>
-                  if l == "effekt" {
-                    Some(FenceCode)
-                  } else {
-                    Some(FenceOther)
-                  }
-                None => Some(FenceCode)
+    if parse_fence(line) is Some(f) {
+      if f.opts.contains("ignore") {
+        fence = Some(FenceIgnore)
+        out.push("")
+      } else if f.opts.contains("repl") {
+        fence = Some(FenceRepl)
+        // the opening fence becomes the wrapper's header, at its own line
+        out.push("def repl\{repls}() = {")
+        repls += 1
+      } else if fence is Some(kind) {
+        match kind {
+          FenceRepl => {
+            for l in code {
+              out.push(l)
+            }
+            out.push("}")
+          }
+          FenceCode => {
+            if !code.is_empty() {
+              for l in code {
+                out.push(l)
               }
+            }
+            out.push("")
+          }
+          // an ignored fence and a fence of another language: the body
+          // keeps its lines but none of its code
+          FenceIgnore | FenceOther => {
+            for _ in code {
               out.push("")
             }
-            // the closing fence: emit the body here, where it was collected
-            Some(kind) => {
-              match kind {
-                FenceRepl => {
-                  for l in code {
-                    out.push(l)
-                  }
-                  out.push("}")
-                }
-                FenceCode => {
-                  if !code.is_empty() {
-                    for l in code {
-                      out.push(l)
-                    }
-                  }
-                  out.push("")
-                }
-                // an ignored fence and a fence of another language: the body
-                // keeps its lines but none of its code
-                FenceIgnore | FenceOther => {
-                  for _ in code {
-                    out.push("")
-                  }
-                  out.push("")
-                }
-              }
-              fence = None
-              code = []
-            }
+            out.push("")
           }
         }
-      // inside a fence the line is buffered; outside it only keeps the count
-      None =>
-        match fence {
-          Some(_) => code.push(line)
-          None => out.push("")
+        fence = None
+        code = []
+      } else {
+        fence = if f.lang is Some(l) {
+          if l == "effekt" {
+            Some(FenceCode)
+          } else {
+            Some(FenceOther)
+          }
+        } else {
+          Some(FenceCode)
         }
+        out.push("")
+      }
+      // the closing fence: emit the body here, where it was collected
+      // inside a fence the line is buffered; outside it only keeps the count
+    } else if fence is Some(_) {
+      code.push(line)
+    } else {
+      out.push("")
     }
   }
   let mut program = out.join("\n")

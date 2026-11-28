@@ -796,9 +796,10 @@ pub fn field_return_type(f : Sym) -> ValueType {
     Field(fd) =>
       match fd.param {
         ValueParam(p) =>
-          match p.tpe {
-            Some(t) => t
-            None => ValueTypeApp(Sym::error_value_type(Span::missing()), [])
+          if p.tpe is Some(t) {
+            t
+          } else {
+            ValueTypeApp(Sym::error_value_type(Span::missing()), [])
           }
         _ => ValueTypeApp(Sym::error_value_type(Span::missing()), [])
       }

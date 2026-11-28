@@ -194,22 +194,21 @@ fn Typer::implicit_scope(
   self : Typer,
   call : CallLike,
 ) -> ImplicitScope raise EffektError {
-  match self.ctx.call_scope_of(call.uid) {
-    Some(scope) =>
-      {
-        scope,
-        imports: self.ctx
-        .call_imports_of(call.uid)
-        .unwrap_or(@symbols.Bindings::empty()),
-        defaults: self.ctx
-        .call_defaults_of(call.uid)
-        .unwrap_or(@symbols.Bindings::empty()),
-      }
-    None =>
-      self.abort(
-        call.span,
-        "Internal: the namer did not record a scope for this call site.",
-      )
+  if self.ctx.call_scope_of(call.uid) is Some(scope) {
+    {
+      scope,
+      imports: self.ctx
+      .call_imports_of(call.uid)
+      .unwrap_or(@symbols.Bindings::empty()),
+      defaults: self.ctx
+      .call_defaults_of(call.uid)
+      .unwrap_or(@symbols.Bindings::empty()),
+    }
+  } else {
+    self.abort(
+      call.span,
+      "Internal: the namer did not record a scope for this call site.",
+    )
   }
 }
 
@@ -235,18 +234,18 @@ fn Typer::implicit_var_term(
   name : String,
 ) -> Term raise EffektError {
   let scope = self.implicit_scope(call)
-  match
-    @symbols.lookup_term_in_scope(
-      scope.scope,
-      scope.imports,
-      scope.defaults,
-      name,
-    ) {
-    Some(sym) => self.var_term_for(sym, span.synthesized())
-    None =>
-      // Upstream's `Scope.lookupFirstTerm`: the failure is reported at the
-      // generated reference and ends up nested under "Cannot instantiate ...".
-      self.abort(span.synthesized(), "Could not resolve term \{name}")
+  let found = @symbols.lookup_term_in_scope(
+    scope.scope,
+    scope.imports,
+    scope.defaults,
+    name,
+  )
+  if found is Some(sym) {
+    self.var_term_for(sym, span.synthesized())
+  } else {
+    // Upstream's `Scope.lookupFirstTerm`: the failure is reported at the
+    // generated reference and ends up nested under "Cannot instantiate ...".
+    self.abort(span.synthesized(), "Could not resolve term \{name}")
   }
 }
 
@@ -427,9 +426,10 @@ fn Typer::implicit_value_term(
     "callId" =>
       int_literal_term(@util.fresh_uid().to_int64(), span.synthesized())
     "sourcePosition" =>
-      match self.source_position_term(call) {
-        Some(t) => t
-        None => self.implicit_var_term(call, span, name)
+      if self.source_position_term(call) is Some(t) {
+        t
+      } else {
+        self.implicit_var_term(call, span, name)
       }
     _ =>
       match tpe {
@@ -542,9 +542,10 @@ fn[T] Typer::with_implicit_guard(
   let result = run()
   // A failure leaves the entry behind; the enclosing overload candidate is
   // rolled back as a whole, so it cannot leak into a sibling attempt.
-  match before {
-    Some(entry) => self.st.implicit_stack.set(name, entry)
-    None => ignore(self.st.implicit_stack.remove(name))
+  if before is Some(entry) {
+    self.st.implicit_stack.set(name, entry)
+  } else {
+    ignore(self.st.implicit_stack.remove(name))
   }
   result
 }

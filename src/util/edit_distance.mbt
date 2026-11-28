@@ -212,9 +212,10 @@ pub fn did_you_mean(
   candidates : ArrayView[Array[String]],
   specific : (String) -> String?,
 ) -> String? {
-  match specific(name) {
-    Some(suggestion) => Some(suggestion)
-    None => suggestion(close_matches(name, candidates, name => name).closest())
+  if specific(name) is Some(suggestion) {
+    Some(suggestion)
+  } else {
+    suggestion(close_matches(name, candidates, name => name).closest())
   }
 }
 

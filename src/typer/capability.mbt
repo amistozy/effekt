@@ -56,9 +56,10 @@ fn CapScope::bound_capability_for(self : CapScope, tpe : BlockType) -> Sym? {
   match self {
     GlobalCap => None
     BindSome(caps, parent) =>
-      match caps.get(key) {
-        Some(cap) => Some(cap)
-        None => parent.bound_capability_for(tpe)
+      if caps.get(key) is Some(cap) {
+        Some(cap)
+      } else {
+        parent.bound_capability_for(tpe)
       }
     BindDeclared(_, parent) => parent.bound_capability_for(tpe)
     BindAll(_caps, parent) => parent.bound_capability_for(tpe)
@@ -99,16 +100,14 @@ fn CapScope::candidates_for(self : CapScope, ctor : Sym) -> Array[Sym] {
     BindDeclared(caps, _) | BindSome(caps, _) | BindAll(caps, _) => Some(caps)
   }
   let out : Array[Sym] = []
-  match caps {
-    Some(caps) =>
-      for _, cap in caps {
-        if !out.contains(cap) &&
-          capability_type(cap) is Some(@symbols.BlockType::InterfaceType(c, _)) &&
-          c == ctor {
-          out.push(cap)
-        }
+  if caps is Some(caps) {
+    for _, cap in caps {
+      if !out.contains(cap) &&
+        capability_type(cap) is Some(@symbols.BlockType::InterfaceType(c, _)) &&
+        c == ctor {
+        out.push(cap)
       }
-    None => ()
+    }
   }
   out
 }
@@ -121,31 +120,31 @@ fn CapScope::capability_for(self : CapScope, tpe : BlockType) -> Sym? {
   match self {
     GlobalCap => None
     BindDeclared(caps, parent) | BindSome(caps, parent) =>
-      match caps.get(key) {
-        Some(cap) => Some(cap)
-        None => parent.capability_for(tpe)
+      if caps.get(key) is Some(cap) {
+        Some(cap)
+      } else {
+        parent.capability_for(tpe)
       }
     BindAll(caps, _parent) =>
-      match caps.get(key) {
-        Some(cap) => Some(cap)
-        None => {
-          // A fresh capability is allocated lazily and remembered.
-          let name = match tpe {
-            @symbols.BlockType::InterfaceType(c, _) => c.name()
-            @symbols.BlockType::FunctionType(_, _, _, _, _, _) =>
-              Name::local("cap")
-          }
-          let capture = Sym::capture_param(name)
-          let cap = Sym::block_param(
-            name,
-            Some(tpe),
-            capture,
-            false,
-            Span::missing(),
-          )
-          caps.set(key, cap)
-          Some(cap)
+      if caps.get(key) is Some(cap) {
+        Some(cap)
+      } else {
+        // A fresh capability is allocated lazily and remembered.
+        let name = match tpe {
+          @symbols.BlockType::InterfaceType(c, _) => c.name()
+          @symbols.BlockType::FunctionType(_, _, _, _, _, _) =>
+            Name::local("cap")
         }
+        let capture = Sym::capture_param(name)
+        let cap = Sym::block_param(
+          name,
+          Some(tpe),
+          capture,
+          false,
+          Span::missing(),
+        )
+        caps.set(key, cap)
+        Some(cap)
       }
   }
 }

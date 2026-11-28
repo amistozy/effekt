@@ -74,13 +74,12 @@ pub fn Bindings::set_capture(
 ///|
 /// Returns (creating if necessary) the child bindings for `name`.
 pub fn Bindings::namespace(self : Bindings, name : String) -> Bindings {
-  match self.namespaces.get(name) {
-    Some(child) => child
-    None => {
-      let child = Bindings::empty()
-      self.namespaces.set(name, child)
-      child
-    }
+  if self.namespaces.get(name) is Some(child) {
+    child
+  } else {
+    let child = Bindings::empty()
+    self.namespaces.set(name, child)
+    child
   }
 }
 
@@ -210,11 +209,10 @@ fn[T] qualified_first(
 ) -> T? raise EffektError {
   if path.is_empty() {
     select(bindings)
+  } else if bindings.namespaces.get(path[0]) is Some(ns) {
+    qualified_first(path[1:], ns, select)
   } else {
-    match bindings.namespaces.get(path[0]) {
-      None => None
-      Some(ns) => qualified_first(path[1:], ns, select)
-    }
+    None
   }
 }
 
@@ -245,11 +243,10 @@ fn[T] qualified_all(
 ) -> Array[T] {
   if path.is_empty() {
     [select(bindings)]
+  } else if bindings.namespaces.get(path[0]) is Some(ns) {
+    qualified_all(path[1:], ns, select)
   } else {
-    match bindings.namespaces.get(path[0]) {
-      None => []
-      Some(ns) => qualified_all(path[1:], ns, select)
-    }
+    []
   }
 }
 
@@ -277,14 +274,13 @@ pub fn unique_term(
   terms : Map[String, Array[Sym]],
   name : String,
 ) -> Sym? raise EffektError {
-  match terms.get(name) {
-    None => None
-    Some(syms) => {
-      guard syms.length() <= 1 else {
-        raise EffektError::Fatal("Ambiguous reference to \{name}")
-      }
-      syms.get(0)
+  if terms.get(name) is Some(syms) {
+    guard syms.length() <= 1 else {
+      raise EffektError::Fatal("Ambiguous reference to \{name}")
     }
+    syms.get(0)
+  } else {
+    None
   }
 }
 
@@ -364,13 +360,12 @@ pub fn lookup_term_in_scope(
   defaults : Bindings,
   name : String,
 ) -> Sym? raise EffektError {
-  match scope.lookup_term_option([], name) {
-    Some(sym) => Some(sym)
-    None =>
-      match unique_term(imports.terms, name) {
-        Some(sym) => Some(sym)
-        None => unique_term(defaults.terms, name)
-      }
+  if scope.lookup_term_option([], name) is Some(sym) {
+    Some(sym)
+  } else if unique_term(imports.terms, name) is Some(sym) {
+    Some(sym)
+  } else {
+    unique_term(defaults.terms, name)
   }
 }
 
@@ -442,13 +437,12 @@ pub fn explain_missing_term(
   path : ArrayView[String],
   name : String,
 ) -> Array[@util.Subdiagnostic] {
-  match ended_term(scope, path, name) {
-    Some(binder) => [note_ended(binder)]
-    None =>
-      match did_you_mean_term(scope, imports, path, name) {
-        Some(help) => [@util.Subdiagnostic::Help(help)]
-        None => []
-      }
+  if ended_term(scope, path, name) is Some(binder) {
+    [note_ended(binder)]
+  } else if did_you_mean_term(scope, imports, path, name) is Some(help) {
+    [@util.Subdiagnostic::Help(help)]
+  } else {
+    []
   }
 }
 
@@ -685,9 +679,8 @@ pub fn require_value_or_block(
   sym : Sym,
   in_scope : Array[Sym],
 ) -> Unit raise EffektError {
-  match value_or_block_clash(name, sym, in_scope) {
-    Some(msg) => raise EffektError::Fatal(msg)
-    None => ()
+  if value_or_block_clash(name, sym, in_scope) is Some(msg) {
+    raise EffektError::Fatal(msg)
   }
 }
 

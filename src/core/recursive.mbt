@@ -79,16 +79,14 @@ fn RecursiveAnalysis::record_call(
   vargs : Array[Expr],
   bargs : Array[Block],
 ) -> Unit raise EffektError {
-  match self.definitions.get(id.uid()) {
-    Some(found) => {
-      found.targs.push(targs)
-      found.vargs.push(vargs)
-      found.bargs.push(bargs)
-    }
-    None =>
-      raise EffektError::Internal(
-        "The recursive call to \{id.name().name} has no definition.",
-      )
+  if self.definitions.get(id.uid()) is Some(found) {
+    found.targs.push(targs)
+    found.vargs.push(vargs)
+    found.bargs.push(bargs)
+  } else {
+    raise EffektError::Internal(
+      "The recursive call to \{id.name().name} has no definition.",
+    )
   }
 }
 

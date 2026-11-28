@@ -262,14 +262,16 @@ fn d_stmt(s : Stmt) -> Doc {
     Throw(expr) => doc_cat(doc_spacecat(text("throw"), d_expr(expr)), text(";"))
     Break => text("break;")
     Continue(label) =>
-      match label {
-        Some(l) => doc_cat(doc_spacecat(text("continue"), d_name(l)), text(";"))
-        None => text("continue;")
+      if label is Some(l) {
+        doc_cat(doc_spacecat(text("continue"), d_name(l)), text(";"))
+      } else {
+        text("continue;")
       }
     While(cond, stmts, label) => {
-      let head = match label {
-        Some(l) => doc_cat(doc_cat(d_name(l), text(":")), doc_space())
-        None => empty_doc()
+      let head = if label is Some(l) {
+        doc_cat(doc_cat(d_name(l), text(":")), doc_space())
+      } else {
+        empty_doc()
       }
       doc_cat(
         doc_spacecat(

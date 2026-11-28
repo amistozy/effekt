@@ -88,14 +88,14 @@ fn Unboxer::rewrite_as_block(
 ) -> Term raise EffektError {
   match e.kind {
     @source.TermKind::Var(id) =>
-      match self.symbol_of(id.uid) {
-        Some(s) =>
-          if @symbols.is_value_target(s) {
-            self.synthesized(e.span, @source.TermKind::Unbox(e))
-          } else {
-            e
-          }
-        None => e
+      if self.symbol_of(id.uid) is Some(s) {
+        if @symbols.is_value_target(s) {
+          self.synthesized(e.span, @source.TermKind::Unbox(e))
+        } else {
+          e
+        }
+      } else {
+        e
       }
     @source.TermKind::Unbox(inner) =>
       self.visit_term(e, @source.TermKind::Unbox(self.rewrite_as_expr(inner)))
@@ -124,48 +124,48 @@ fn Unboxer::rewrite_as_expr(self : Unboxer, e : Term) -> Term raise EffektError 
   match e.kind {
     @source.TermKind::Unbox(inner) => self.rewrite_as_expr(inner)
     @source.TermKind::Var(id) =>
-      match self.symbol_of(id.uid) {
-        Some(s) =>
-          if @symbols.is_value_target(s) {
-            e
-          } else {
-            // Upstream keeps the heuristics for a specific misunderstanding
-            // (`UnboxInference`), but they are help items of this error now.
-            let name = id.name
-            let error = @util.Message::error(
-              e.span,
-              "Expected a value, but \{name} is a computation.",
-            ).help("Use `box \{name}` to pass it as a value.")
-            let error = match s {
-              @symbols.Sym::UserFunction(f) =>
-                if f.vparams.is_empty() && f.bparams.is_empty() {
-                  error.help(
-                    "Did you mean to call the function using `\{name}()`?",
-                  )
-                } else {
-                  error
-                }
-              @symbols.Sym::BlockParam(bp) =>
-                // A block parameter of nullary function type: `{ f: () => A }`
-                match bp.tpe {
-                  Some(@symbols.BlockType::FunctionType(_, _, vps, bps, _, _)) =>
-                    if vps.is_empty() && bps.is_empty() {
-                      error.help(
-                        "Did you mean to call the function using `\{name}()`?",
-                      )
-                    } else {
-                      error
-                    }
-                  _ => error
-                }
-              @symbols.Sym::ResumeParam(_) =>
-                error.help("Did you mean to resume using `resume(...)`?")
-              _ => error
-            }
-            self.error_with(error)
-            e
+      if self.symbol_of(id.uid) is Some(s) {
+        if @symbols.is_value_target(s) {
+          e
+        } else {
+          // Upstream keeps the heuristics for a specific misunderstanding
+          // (`UnboxInference`), but they are help items of this error now.
+          let name = id.name
+          let error = @util.Message::error(
+            e.span,
+            "Expected a value, but \{name} is a computation.",
+          ).help("Use `box \{name}` to pass it as a value.")
+          let error = match s {
+            @symbols.Sym::UserFunction(f) =>
+              if f.vparams.is_empty() && f.bparams.is_empty() {
+                error.help(
+                  "Did you mean to call the function using `\{name}()`?",
+                )
+              } else {
+                error
+              }
+            @symbols.Sym::BlockParam(bp) =>
+              // A block parameter of nullary function type: `{ f: () => A }`
+              match bp.tpe {
+                Some(@symbols.BlockType::FunctionType(_, _, vps, bps, _, _)) =>
+                  if vps.is_empty() && bps.is_empty() {
+                    error.help(
+                      "Did you mean to call the function using `\{name}()`?",
+                    )
+                  } else {
+                    error
+                  }
+                _ => error
+              }
+            @symbols.Sym::ResumeParam(_) =>
+              error.help("Did you mean to resume using `resume(...)`?")
+            _ => error
           }
-        None => e
+          self.error_with(error)
+          e
+        }
+      } else {
+        e
       }
     @source.TermKind::New(implementation) => {
       // Upstream names the interface (`box new Counter[...] { ... }`); the tree
@@ -318,22 +318,22 @@ fn Unboxer::rewrite_target(
     @source.CallTarget::ExprTarget(receiver) =>
       @source.CallTarget::ExprTarget(self.rewrite_as_block(receiver))
     @source.CallTarget::IdTarget(id) =>
-      match self.symbol_of(id.uid) {
-        Some(s) =>
-          if @symbols.is_value_target(s) {
-            let v = mk_term(id.span, @source.TermKind::Var(id))
-            let unbox = self.visit_term(v, @source.TermKind::Unbox(v))
-            // The call `f(1)` where `f` is a value: the diagnostic says that `f`
-            // cannot be called as a function.
-            self.ctx.assign_unbox_parent(
-              unbox.uid,
-              @source.UnboxParent::CallTarget(id.name),
-            )
-            @source.CallTarget::ExprTarget(unbox)
-          } else {
-            t
-          }
-        None => t
+      if self.symbol_of(id.uid) is Some(s) {
+        if @symbols.is_value_target(s) {
+          let v = mk_term(id.span, @source.TermKind::Var(id))
+          let unbox = self.visit_term(v, @source.TermKind::Unbox(v))
+          // The call `f(1)` where `f` is a value: the diagnostic says that `f`
+          // cannot be called as a function.
+          self.ctx.assign_unbox_parent(
+            unbox.uid,
+            @source.UnboxParent::CallTarget(id.name),
+          )
+          @source.CallTarget::ExprTarget(unbox)
+        } else {
+          t
+        }
+      } else {
+        t
       }
   }
 }
@@ -488,9 +488,10 @@ fn Unboxer::rewrite_guard(
 fn Unboxer::is_block_like(self : Unboxer, e : Term) -> Bool {
   match e.kind {
     @source.TermKind::Var(id) =>
-      match self.symbol_of(id.uid) {
-        Some(s) => @symbols.is_block_target(s)
-        None => false
+      if self.symbol_of(id.uid) is Some(s) {
+        @symbols.is_block_target(s)
+      } else {
+        false
       }
     @source.TermKind::Unbox(_) => true
     @source.TermKind::New(_) => true

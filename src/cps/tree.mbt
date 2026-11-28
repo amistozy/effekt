@@ -291,9 +291,10 @@ fn[T] size_all(xs : Array[T], f : (T) -> Int32) -> Int32 {
 
 ///|
 fn size_opt(x : Stmt?) -> Int32 {
-  match x {
-    Some(s) => s.size()
-    None => 0
+  if x is Some(s) {
+    s.size()
+  } else {
+    0
   }
 }
 
@@ -508,9 +509,10 @@ fn[T] vars_all(xs : Array[T], f : (T) -> Variables) -> Variables {
 
 ///|
 fn vars_opt(x : Stmt?) -> Variables {
-  match x {
-    Some(s) => s.free()
-    None => Variables::empty()
+  if x is Some(s) {
+    s.free()
+  } else {
+    Variables::empty()
   }
 }
 

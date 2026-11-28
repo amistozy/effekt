@@ -183,13 +183,12 @@ pub fn Message::candidates(
 /// heading (upstream's `Reason.claim`, which a diagnostic spells out separately
 /// when its heading is the aligned multi-line form).
 pub fn Message::claim(self : Message) -> String {
-  match self.claim_text {
-    Some(text) => text
-    None =>
-      match self.text.find("\n") {
-        Some(i) => self.text[:i].to_owned()
-        None => self.text
-      }
+  if self.claim_text is Some(text) {
+    text
+  } else if self.text.find("\n") is Some(i) {
+    self.text[:i].to_owned()
+  } else {
+    self.text
   }
 }
 
@@ -206,13 +205,11 @@ pub fn Message::with_claim(self : Message, claim : String) -> Message {
 /// newline is kept: a message built as a string may end with one to separate the
 /// claim from the excerpt below it.
 pub fn with_phase(text : String, phase : String?) -> String {
-  let suffix = match phase {
-    Some(p) => " [\{p}]"
-    None => ""
-  }
-  match text.find("\n") {
-    Some(i) => text[:i].to_owned() + suffix + text[i:].to_owned()
-    None => text + suffix
+  let suffix = if phase is Some(p) { " [\{p}]" } else { "" }
+  if text.find("\n") is Some(i) {
+    text[:i].to_owned() + suffix + text[i:].to_owned()
+  } else {
+    text + suffix
   }
 }
 

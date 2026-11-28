@@ -47,9 +47,10 @@ fn Rewrite::Rewrite(
 
 ///|
 fn Rewrite::rewrite_id(self : Rewrite, id : Sym) -> Sym {
-  match self.on_id {
-    Some(f) => f(id)
-    None => id
+  if self.on_id is Some(f) {
+    f(id)
+  } else {
+    id
   }
 }
 
@@ -69,23 +70,23 @@ fn Rewrite::rewrites_types(self : Rewrite) -> Bool {
 
 ///|
 fn Rewrite::rewrite_captures(self : Rewrite, capt : Captures) -> Captures {
-  match self.on_captures {
-    Some(f) => f(capt)
-    None =>
-      match capt {
-        CaptureSetOf(cs) =>
-          if self.on_id is None {
-            capt
-          } else {
-            CaptureSetOf(dedup_syms(cs.map(c => self.rewrite_id(c))))
-          }
-        CaptVar(c) =>
-          if self.on_id is None {
-            capt
-          } else {
-            CaptVar(self.rewrite_id(c))
-          }
-      }
+  if self.on_captures is Some(f) {
+    f(capt)
+  } else {
+    match capt {
+      CaptureSetOf(cs) =>
+        if self.on_id is None {
+          capt
+        } else {
+          CaptureSetOf(dedup_syms(cs.map(c => self.rewrite_id(c))))
+        }
+      CaptVar(c) =>
+        if self.on_id is None {
+          capt
+        } else {
+          CaptVar(self.rewrite_id(c))
+        }
+    }
   }
 }
 
@@ -113,13 +114,14 @@ fn Rewrite::rewrite_block_type(self : Rewrite, tpe : BlockType) -> BlockType {
 
 ///|
 fn Rewrite::rewrite_expr(self : Rewrite, e : Expr) -> Expr raise EffektError {
-  match self.on_expr {
-    Some(f) =>
-      match f(self, e) {
-        Some(replacement) => replacement
-        None => self.rewrite_expr_children(e)
-      }
-    None => self.rewrite_expr_children(e)
+  if self.on_expr is Some(f) {
+    if f(self, e) is Some(replacement) {
+      replacement
+    } else {
+      self.rewrite_expr_children(e)
+    }
+  } else {
+    self.rewrite_expr_children(e)
   }
 }
 
@@ -167,13 +169,14 @@ fn Rewrite::rewrite_block_var(self : Rewrite, b : BlockVar) -> BlockVar {
 
 ///|
 fn Rewrite::rewrite_block(self : Rewrite, b : Block) -> Block raise EffektError {
-  match self.on_block {
-    Some(f) =>
-      match f(self, b) {
-        Some(replacement) => replacement
-        None => self.rewrite_block_children(b)
-      }
-    None => self.rewrite_block_children(b)
+  if self.on_block is Some(f) {
+    if f(self, b) is Some(replacement) {
+      replacement
+    } else {
+      self.rewrite_block_children(b)
+    }
+  } else {
+    self.rewrite_block_children(b)
   }
 }
 
@@ -265,13 +268,14 @@ fn Rewrite::rewrite_operation(
 
 ///|
 fn Rewrite::rewrite_stmt(self : Rewrite, s : Stmt) -> Stmt raise EffektError {
-  match self.on_stmt {
-    Some(f) =>
-      match f(self, s) {
-        Some(replacement) => replacement
-        None => self.rewrite_stmt_children(s)
-      }
-    None => self.rewrite_stmt_children(s)
+  if self.on_stmt is Some(f) {
+    if f(self, s) is Some(replacement) {
+      replacement
+    } else {
+      self.rewrite_stmt_children(s)
+    }
+  } else {
+    self.rewrite_stmt_children(s)
   }
 }
 

@@ -188,30 +188,30 @@ fn same_symbol(context : @source.Context, a_uid : Int32, b_uid : Int32) -> Bool 
 ///|
 /// The kind of the symbol attached to a node, for readable assertions.
 fn symbol_kind(context : @source.Context, uid : Int32) -> String {
-  match context.symbol_of(uid) {
-    Some(sym) =>
-      match sym {
-        @symbols.Sym::ValueParam(_) => "ValueParam"
-        @symbols.Sym::ValBinder(_) => "ValBinder"
-        @symbols.Sym::VarBinder(_) => "VarBinder"
-        @symbols.Sym::BlockParam(_) => "BlockParam"
-        @symbols.Sym::Hole(_) => "Hole"
-        @symbols.Sym::UserFunction(_) => "UserFunction"
-        @symbols.Sym::ResumeParam(_) => "ResumeParam"
-        @symbols.Sym::DefBinder(_) => "DefBinder"
-        @symbols.Sym::CallTarget(_) => "CallTarget"
-        @symbols.Sym::Operation(_) => "Operation"
-        @symbols.Sym::Constructor(_) => "Constructor"
-        @symbols.Sym::Field(_) => "Field"
-        @symbols.Sym::TypeParam(_) => "TypeParam"
-        @symbols.Sym::TypeAlias(_) => "TypeAlias"
-        @symbols.Sym::DataType(_) => "DataType"
-        @symbols.Sym::Record(_) => "Record"
-        @symbols.Sym::Interface(_) => "Interface"
-        @symbols.Sym::CaptureParam(_) => "CaptureParam"
-        _ => "other"
-      }
-    None => "none"
+  if context.symbol_of(uid) is Some(sym) {
+    match sym {
+      @symbols.Sym::ValueParam(_) => "ValueParam"
+      @symbols.Sym::ValBinder(_) => "ValBinder"
+      @symbols.Sym::VarBinder(_) => "VarBinder"
+      @symbols.Sym::BlockParam(_) => "BlockParam"
+      @symbols.Sym::Hole(_) => "Hole"
+      @symbols.Sym::UserFunction(_) => "UserFunction"
+      @symbols.Sym::ResumeParam(_) => "ResumeParam"
+      @symbols.Sym::DefBinder(_) => "DefBinder"
+      @symbols.Sym::CallTarget(_) => "CallTarget"
+      @symbols.Sym::Operation(_) => "Operation"
+      @symbols.Sym::Constructor(_) => "Constructor"
+      @symbols.Sym::Field(_) => "Field"
+      @symbols.Sym::TypeParam(_) => "TypeParam"
+      @symbols.Sym::TypeAlias(_) => "TypeAlias"
+      @symbols.Sym::DataType(_) => "DataType"
+      @symbols.Sym::Record(_) => "Record"
+      @symbols.Sym::Interface(_) => "Interface"
+      @symbols.Sym::CaptureParam(_) => "CaptureParam"
+      _ => "other"
+    }
+  } else {
+    "none"
   }
 }
 
@@ -250,9 +250,10 @@ fn resolved_type_is(
   uid : Int32,
   expected : @symbols.ValueType,
 ) -> Bool {
-  match context.value_type_of(uid) {
-    Some(actual) => @symbols.same_value_type(actual, expected)
-    None => false
+  if context.value_type_of(uid) is Some(actual) {
+    @symbols.same_value_type(actual, expected)
+  } else {
+    false
   }
 }
 
@@ -335,27 +336,24 @@ test "resolves a function definition and a forward call" {
     returns(x_use),
   )
   let module = module_decl("test", [], [main, foo])
-  match resolve_ok(module, context) {
-    Some(_) => {
-      assert_true(is_user_function_named(context, foo_id.uid, ["test"], "foo"))
-      assert_eq(symbol_kind(context, x_id.uid), "ValueParam")
-      // the use of `x` resolves to the parameter
-      assert_true(same_symbol(context, x_use.uid, x_id.uid))
-      // a call goes through a call target that contains the function
-      assert_true(is_call_target(context, the_call.uid))
-      match context.symbol_of(foo_id.uid) {
-        Some(foo_sym) =>
-          assert_true(call_target_contains(context, the_call.uid, foo_sym))
-        None => fail("expected the symbol to resolve")
-      }
-      // the return annotation was resolved (as upstream, on the inner value
-      // type tree of the `Effectful` annotation)
-      assert_true(resolved_type_is(context, int_tree.uid, @symbols.t_int()))
+  if resolve_ok(module, context) is Some(_) {
+    assert_true(is_user_function_named(context, foo_id.uid, ["test"], "foo"))
+    assert_eq(symbol_kind(context, x_id.uid), "ValueParam")
+    // the use of `x` resolves to the parameter
+    assert_true(same_symbol(context, x_use.uid, x_id.uid))
+    // a call goes through a call target that contains the function
+    assert_true(is_call_target(context, the_call.uid))
+    if context.symbol_of(foo_id.uid) is Some(foo_sym) {
+      assert_true(call_target_contains(context, the_call.uid, foo_sym))
+    } else {
+      fail("expected the symbol to resolve")
     }
-    None => {
-      println(messages(context))
-      fail("expected the module to resolve")
-    }
+    // the return annotation was resolved (as upstream, on the inner value
+    // type tree of the `Effectful` annotation)
+    assert_true(resolved_type_is(context, int_tree.uid, @symbols.t_int()))
+  } else {
+    println(messages(context))
+    fail("expected the module to resolve")
   }
 }
 
@@ -377,20 +375,17 @@ test "a local val shadows a toplevel val" {
     val_def(toplevel_id, returns(int_lit(1))),
     main,
   ])
-  match resolve_ok(module, context) {
-    Some(_) => {
-      assert_eq(symbol_kind(context, toplevel_id.uid), "ValBinder")
-      assert_eq(symbol_kind(context, local_id.uid), "ValBinder")
-      // the two binders are different symbols ...
-      assert_false(same_symbol(context, toplevel_id.uid, local_id.uid))
-      // ... and the use refers to the local one
-      assert_true(same_symbol(context, use.uid, local_id.uid))
-      assert_false(same_symbol(context, use.uid, toplevel_id.uid))
-    }
-    None => {
-      println(messages(context))
-      fail("expected the module to resolve")
-    }
+  if resolve_ok(module, context) is Some(_) {
+    assert_eq(symbol_kind(context, toplevel_id.uid), "ValBinder")
+    assert_eq(symbol_kind(context, local_id.uid), "ValBinder")
+    // the two binders are different symbols ...
+    assert_false(same_symbol(context, toplevel_id.uid, local_id.uid))
+    // ... and the use refers to the local one
+    assert_true(same_symbol(context, use.uid, local_id.uid))
+    assert_false(same_symbol(context, use.uid, toplevel_id.uid))
+  } else {
+    println(messages(context))
+    fail("expected the module to resolve")
   }
 }
 
@@ -442,50 +437,47 @@ test "resolves type and data declarations and type references" {
     returns(use),
   )
   let module = module_decl("test", [], [type_def, data_def, fun])
-  match resolve_ok(module, context) {
-    Some(_) => {
-      assert_eq(symbol_kind(context, num_id.uid), "TypeAlias")
-      assert_eq(symbol_kind(context, list_id.uid), "DataType")
-      // the type reference `Num` resolves to the alias and is dealiased to Int
-      assert_true(same_symbol(context, param_tpe.uid, num_id.uid))
-      assert_true(resolved_type_is(context, param_tpe.uid, @symbols.t_int()))
-      // the constructor is defined in the namespace of the data type
-      assert_eq(symbol_kind(context, cons_id.uid), "Constructor")
-      // the fields of `Cons` are resolved to Field symbols ...
-      match context.symbol_of(list_id.uid) {
-        Some(@symbols.Sym::DataType(data)) => {
-          assert_eq(data.constructors.length(), 2)
-          match data.constructors[1] {
-            @symbols.Sym::Constructor(ctor) => {
-              assert_eq(ctor.fields.length(), 2)
-              match ctor.fields[0] {
-                @symbols.Sym::Field(field) =>
-                  match field.param {
-                    @symbols.Sym::ValueParam(param) =>
-                      assert_true(
-                        match param.tpe {
-                          Some(t) =>
-                            @symbols.same_value_type(t, @symbols.t_int())
-                          None => false
-                        },
-                      )
-                    _ => fail("unexpected shape")
-                  }
-                _ => fail("unexpected shape")
-              }
+  if resolve_ok(module, context) is Some(_) {
+    assert_eq(symbol_kind(context, num_id.uid), "TypeAlias")
+    assert_eq(symbol_kind(context, list_id.uid), "DataType")
+    // the type reference `Num` resolves to the alias and is dealiased to Int
+    assert_true(same_symbol(context, param_tpe.uid, num_id.uid))
+    assert_true(resolved_type_is(context, param_tpe.uid, @symbols.t_int()))
+    // the constructor is defined in the namespace of the data type
+    assert_eq(symbol_kind(context, cons_id.uid), "Constructor")
+    // the fields of `Cons` are resolved to Field symbols ...
+    match context.symbol_of(list_id.uid) {
+      Some(@symbols.Sym::DataType(data)) => {
+        assert_eq(data.constructors.length(), 2)
+        match data.constructors[1] {
+          @symbols.Sym::Constructor(ctor) => {
+            assert_eq(ctor.fields.length(), 2)
+            match ctor.fields[0] {
+              @symbols.Sym::Field(field) =>
+                match field.param {
+                  @symbols.Sym::ValueParam(param) =>
+                    assert_true(
+                      if param.tpe is Some(t) {
+                        @symbols.same_value_type(t, @symbols.t_int())
+                      } else {
+                        false
+                      },
+                    )
+                  _ => fail("unexpected shape")
+                }
+              _ => fail("unexpected shape")
             }
-            _ => fail("unexpected shape")
           }
+          _ => fail("unexpected shape")
         }
-        _ => fail("unexpected shape")
       }
-      // ... and the parameter id of the constructor field is a value param
-      assert_eq(symbol_kind(context, head_id.uid), "ValueParam")
+      _ => fail("unexpected shape")
     }
-    None => {
-      println(messages(context))
-      fail("expected the module to resolve")
-    }
+    // ... and the parameter id of the constructor field is a value param
+    assert_eq(symbol_kind(context, head_id.uid), "ValueParam")
+  } else {
+    println(messages(context))
+    fail("expected the module to resolve")
   }
 }
 
@@ -543,49 +535,45 @@ test "resolves an effect declaration, its operations and a handler with resume" 
   )
   let main = fun_def(id_def("main"), [], None, returns(try_handle))
   let module = module_decl("test", [], [effect_def, main])
-  match resolve_ok(module, context) {
-    Some(_) => {
-      assert_eq(symbol_kind(context, exc_id.uid), "Interface")
-      assert_eq(symbol_kind(context, op_id.uid), "Operation")
-      // the operation is attached to the operation *tree* as well
-      assert_true(same_symbol(context, operation.uid, op_id.uid))
-      match context.symbol_of(op_id.uid) {
-        Some(@symbols.Sym::Operation(op)) => {
-          // the operation knows its interface ...
-          assert_true(same_symbol(context, exc_id.uid, exc_id.uid))
-          match context.symbol_of(exc_id.uid) {
-            Some(exc_sym) => assert_true(op.interface.uid() == exc_sym.uid())
-            None => fail("expected the symbol to resolve")
-          }
-          // ... and `do raise(...)` resolves to a call target containing it
-          assert_true(
-            call_target_contains(
-              context,
-              do_call.uid,
-              @symbols.Sym::Operation(op),
-            ),
-          )
+  if resolve_ok(module, context) is Some(_) {
+    assert_eq(symbol_kind(context, exc_id.uid), "Interface")
+    assert_eq(symbol_kind(context, op_id.uid), "Operation")
+    // the operation is attached to the operation *tree* as well
+    assert_true(same_symbol(context, operation.uid, op_id.uid))
+    match context.symbol_of(op_id.uid) {
+      Some(@symbols.Sym::Operation(op)) => {
+        // the operation knows its interface ...
+        assert_true(same_symbol(context, exc_id.uid, exc_id.uid))
+        if context.symbol_of(exc_id.uid) is Some(exc_sym) {
+          assert_true(op.interface.uid() == exc_sym.uid())
+        } else {
+          fail("expected the symbol to resolve")
         }
-        _ => fail("unexpected symbol")
+        // ... and `do raise(...)` resolves to a call target containing it
+        assert_true(
+          call_target_contains(
+            context,
+            do_call.uid,
+            @symbols.Sym::Operation(op),
+          ),
+        )
       }
-      // the clause resolves the operation ...
-      assert_true(same_symbol(context, clause.id.uid, op_id.uid))
-      // ... and `resume` is bound as a resume parameter
-      assert_eq(symbol_kind(context, resume_id.uid), "ResumeParam")
-      match context.symbol_of(resume_id.uid) {
-        Some(resume_sym) =>
-          assert_true(
-            call_target_contains(context, resume_call.uid, resume_sym),
-          )
-        None => fail("expected the symbol to resolve")
-      }
-      // the handled interface is recorded on the implementation
-      assert_true(same_symbol(context, handler.implementation.uid, exc_id.uid))
+      _ => fail("unexpected symbol")
     }
-    None => {
-      println(messages(context))
-      fail("expected the module to resolve")
+    // the clause resolves the operation ...
+    assert_true(same_symbol(context, clause.id.uid, op_id.uid))
+    // ... and `resume` is bound as a resume parameter
+    assert_eq(symbol_kind(context, resume_id.uid), "ResumeParam")
+    if context.symbol_of(resume_id.uid) is Some(resume_sym) {
+      assert_true(call_target_contains(context, resume_call.uid, resume_sym))
+    } else {
+      fail("expected the symbol to resolve")
     }
+    // the handled interface is recorded on the implementation
+    assert_true(same_symbol(context, handler.implementation.uid, exc_id.uid))
+  } else {
+    println(messages(context))
+    fail("expected the module to resolve")
   }
 }
 
@@ -610,23 +598,19 @@ test "resolves dotted references into a namespace" {
     expr(dotted, expr(fully_dotted, returns(int_lit(0)))),
   )
   let module = module_decl("test", [], [namespace_def, main])
-  match resolve_ok(module, context) {
-    Some(_) => {
-      assert_true(
-        is_user_function_named(context, bar_id.uid, ["test", "foo"], "bar"),
-      )
-      match context.symbol_of(bar_id.uid) {
-        Some(bar_sym) => {
-          assert_true(call_target_contains(context, dotted.uid, bar_sym))
-          assert_true(call_target_contains(context, fully_dotted.uid, bar_sym))
-        }
-        None => fail("expected the symbol to resolve")
-      }
+  if resolve_ok(module, context) is Some(_) {
+    assert_true(
+      is_user_function_named(context, bar_id.uid, ["test", "foo"], "bar"),
+    )
+    if context.symbol_of(bar_id.uid) is Some(bar_sym) {
+      assert_true(call_target_contains(context, dotted.uid, bar_sym))
+      assert_true(call_target_contains(context, fully_dotted.uid, bar_sym))
+    } else {
+      fail("expected the symbol to resolve")
     }
-    None => {
-      println(messages(context))
-      fail("expected the module to resolve")
-    }
+  } else {
+    println(messages(context))
+    fail("expected the module to resolve")
   }
 }
 
@@ -643,51 +627,43 @@ test "imports an included module's exports" {
       returns(var_ref("x")),
     ),
   ])
-  match resolve_ok(lib_module, lib_context) {
-    None => {
-      println(messages(lib_context))
+  if resolve_ok(lib_module, lib_context) is Some(lib) {
+    // module `app`: include "lib"; call `inc(1)` (opened) and `lib::inc(1)`
+    let context = fresh_context()
+    let opened = call("inc", [arg(int_lit(1))])
+    let qualified = call_qualified(["lib"], "inc", [arg(int_lit(1))])
+    let main = fun_def(
+      id_def("main"),
+      [],
+      None,
+      expr(opened, expr(qualified, returns(int_lit(0)))),
+    )
+    let module = module_decl(
+      "app",
+      [@source.Include::{ path: "lib", span: sp(), }],
+      [main],
+    )
+    let deps : Map[String, @namer.ResolvedModule] = { "lib": lib }
+    if resolve_with(module, context, deps) is Some(resolved) {
+      assert_eq(resolved.module.includes.length(), 1)
+      // the symbol lives in the *dependency's* context
+      if lib_context.symbol_of(inc_id.uid) is Some(inc_sym) {
+        assert_true(call_target_contains(context, opened.uid, inc_sym))
+        assert_true(call_target_contains(context, qualified.uid, inc_sym))
+      } else {
+        fail("expected the symbol to resolve")
+      }
+      // the module does not re-export what it imports
+      if resolved.module.exports.terms.get("inc") is Some(_) {
+        fail("imported names must not be re-exported")
+      }
+    } else {
+      println(messages(context))
       fail("expected the module to resolve")
     }
-    Some(lib) => {
-      // module `app`: include "lib"; call `inc(1)` (opened) and `lib::inc(1)`
-      let context = fresh_context()
-      let opened = call("inc", [arg(int_lit(1))])
-      let qualified = call_qualified(["lib"], "inc", [arg(int_lit(1))])
-      let main = fun_def(
-        id_def("main"),
-        [],
-        None,
-        expr(opened, expr(qualified, returns(int_lit(0)))),
-      )
-      let module = module_decl(
-        "app",
-        [@source.Include::{ path: "lib", span: sp(), }],
-        [main],
-      )
-      let deps : Map[String, @namer.ResolvedModule] = { "lib": lib }
-      match resolve_with(module, context, deps) {
-        Some(resolved) => {
-          assert_eq(resolved.module.includes.length(), 1)
-          // the symbol lives in the *dependency's* context
-          match lib_context.symbol_of(inc_id.uid) {
-            Some(inc_sym) => {
-              assert_true(call_target_contains(context, opened.uid, inc_sym))
-              assert_true(call_target_contains(context, qualified.uid, inc_sym))
-            }
-            None => fail("expected the symbol to resolve")
-          }
-          // the module does not re-export what it imports
-          match resolved.module.exports.terms.get("inc") {
-            Some(_) => fail("imported names must not be re-exported")
-            None => ()
-          }
-        }
-        None => {
-          println(messages(context))
-          fail("expected the module to resolve")
-        }
-      }
-    }
+  } else {
+    println(messages(lib_context))
+    fail("expected the module to resolve")
   }
 }
 
@@ -699,42 +675,36 @@ test "a local definition shadows an imported name" {
   let lib_module = module_decl("lib", [], [
     val_def(lib_answer_id, returns(int_lit(1))),
   ])
-  match resolve_ok(lib_module, lib_context) {
-    None => {
-      println(messages(lib_context))
+  if resolve_ok(lib_module, lib_context) is Some(lib) {
+    // module `app` defines its own `answer` and uses it
+    let context = fresh_context()
+    let local_answer_id = id_def("answer")
+    let use = var_ref("answer")
+    let module = module_decl(
+      "app",
+      [@source.Include::{ path: "lib", span: sp(), }],
+      [
+        val_def(local_answer_id, returns(int_lit(2))),
+        fun_def(id_def("main"), [], None, returns(use)),
+      ],
+    )
+    let deps : Map[String, @namer.ResolvedModule] = { "lib": lib }
+    if resolve_with(module, context, deps) is Some(_) {
+      // the definition shadows the imported name instead of being ambiguous
+      assert_false(context.has_errors())
+      assert_true(same_symbol(context, use.uid, local_answer_id.uid))
+      if lib_context.symbol_of(lib_answer_id.uid) is Some(imported) {
+        assert_false(same_symbol(context, use.uid, imported.uid()))
+      } else {
+        fail("expected the symbol to resolve")
+      }
+    } else {
+      println(messages(context))
       fail("expected the module to resolve")
     }
-    Some(lib) => {
-      // module `app` defines its own `answer` and uses it
-      let context = fresh_context()
-      let local_answer_id = id_def("answer")
-      let use = var_ref("answer")
-      let module = module_decl(
-        "app",
-        [@source.Include::{ path: "lib", span: sp(), }],
-        [
-          val_def(local_answer_id, returns(int_lit(2))),
-          fun_def(id_def("main"), [], None, returns(use)),
-        ],
-      )
-      let deps : Map[String, @namer.ResolvedModule] = { "lib": lib }
-      match resolve_with(module, context, deps) {
-        Some(_) => {
-          // the definition shadows the imported name instead of being ambiguous
-          assert_false(context.has_errors())
-          assert_true(same_symbol(context, use.uid, local_answer_id.uid))
-          match lib_context.symbol_of(lib_answer_id.uid) {
-            Some(imported) =>
-              assert_false(same_symbol(context, use.uid, imported.uid()))
-            None => fail("expected the symbol to resolve")
-          }
-        }
-        None => {
-          println(messages(context))
-          fail("expected the module to resolve")
-        }
-      }
-    }
+  } else {
+    println(messages(lib_context))
+    fail("expected the module to resolve")
   }
 }
 
@@ -762,17 +732,14 @@ test "resolves a record, its constructor and field selectors" {
     returns(select),
   )
   let module = module_decl("test", [], [record_def, fun])
-  match resolve_ok(module, context) {
-    Some(_) => {
-      assert_eq(symbol_kind(context, point_id.uid), "Record")
-      // the field accessor resolves through a call target containing the Field
-      assert_true(is_call_target(context, select.uid))
-      assert_true(call_target_contains_field(context, select.uid, "x"))
-    }
-    None => {
-      println(messages(context))
-      fail("expected the module to resolve")
-    }
+  if resolve_ok(module, context) is Some(_) {
+    assert_eq(symbol_kind(context, point_id.uid), "Record")
+    // the field accessor resolves through a call target containing the Field
+    assert_true(is_call_target(context, select.uid))
+    assert_true(call_target_contains_field(context, select.uid, "x"))
+  } else {
+    println(messages(context))
+    fail("expected the module to resolve")
   }
 }
 
@@ -797,19 +764,16 @@ test "resolves a def (block) definition and a call to it" {
     expr(the_call, returns(int_lit(0))),
   )
   let module = module_decl("test", [], [bar, main])
-  match resolve_ok(module, context) {
-    Some(_) => {
-      assert_eq(symbol_kind(context, bar_id.uid), "DefBinder")
-      match context.symbol_of(bar_id.uid) {
-        Some(bar_sym) =>
-          assert_true(call_target_contains(context, the_call.uid, bar_sym))
-        None => fail("expected the symbol to resolve")
-      }
+  if resolve_ok(module, context) is Some(_) {
+    assert_eq(symbol_kind(context, bar_id.uid), "DefBinder")
+    if context.symbol_of(bar_id.uid) is Some(bar_sym) {
+      assert_true(call_target_contains(context, the_call.uid, bar_sym))
+    } else {
+      fail("expected the symbol to resolve")
     }
-    None => {
-      println(messages(context))
-      fail("expected the module to resolve")
-    }
+  } else {
+    println(messages(context))
+    fail("expected the module to resolve")
   }
 }
 
@@ -826,20 +790,17 @@ test "resolves a hole and numbers it after the enclosing definition" {
   )
   let main = fun_def(id_def("main"), [], None, returns(hole))
   let module = module_decl("test", [], [main])
-  match resolve_ok(module, context) {
-    Some(resolved) => {
-      assert_eq(symbol_kind(context, hole_id.uid), "Hole")
-      match context.symbol_of(hole_id.uid) {
-        // the hole is named after the enclosing definition plus a counter
-        Some(hole_sym) => assert_eq(hole_sym.name().name, "main0")
-        None => fail("expected the symbol to resolve")
-      }
-      assert_eq(resolved.holes.length(), 1)
+  if resolve_ok(module, context) is Some(resolved) {
+    assert_eq(symbol_kind(context, hole_id.uid), "Hole")
+    if context.symbol_of(hole_id.uid) is Some(hole_sym) {
+      assert_eq(hole_sym.name().name, "main0")
+    } else {
+      fail("expected the symbol to resolve")
     }
-    None => {
-      println(messages(context))
-      fail("expected the module to resolve")
-    }
+    assert_eq(resolved.holes.length(), 1)
+  } else {
+    println(messages(context))
+    fail("expected the module to resolve")
   }
 }
 
@@ -851,12 +812,11 @@ test "a missing include is reported and skipped" {
     [@source.Include::{ path: "missing", span: sp(), }],
     [fun_def(id_def("main"), [], None, returns(int_lit(0)))],
   )
-  match resolve_ok(module, context) {
-    Some(resolved) => {
-      assert_eq(resolved.module.includes.length(), 0)
-      assert_true(context.has_errors())
-    }
-    None => fail("expected the module to resolve")
+  if resolve_ok(module, context) is Some(resolved) {
+    assert_eq(resolved.module.includes.length(), 0)
+    assert_true(context.has_errors())
+  } else {
+    fail("expected the module to resolve")
   }
 }
 
@@ -873,16 +833,16 @@ test "the `resolve` entry point publishes the module in the context" {
       fail("expected the module to resolve")
     }
   }
-  match context.resolved_module() {
-    Some(resolved) => {
-      assert_eq(resolved.path, "test")
-      // the exports of the module are the toplevel definitions
-      match resolved.exports.terms.get("main") {
-        Some(syms) => assert_eq(syms.length(), 1)
-        None => fail("expected the name to be exported")
-      }
+  if context.resolved_module() is Some(resolved) {
+    assert_eq(resolved.path, "test")
+    // the exports of the module are the toplevel definitions
+    if resolved.exports.terms.get("main") is Some(syms) {
+      assert_eq(syms.length(), 1)
+    } else {
+      fail("expected the name to be exported")
     }
-    None => fail("expected the module to resolve")
+  } else {
+    fail("expected the module to resolve")
   }
   assert_false(context.has_errors())
 }
@@ -942,111 +902,98 @@ test "an importer resolved after its dependency sees its terms and types" {
     ),
     fun_def(make_id, [], Some(pure(type_ref("Int"))), returns(int_lit(1))),
   ])
-  match resolve_ok(lib_module, context) {
-    None => {
-      println(messages(context))
-      fail("expected the module to resolve")
+  if resolve_ok(lib_module, context) is Some(lib) {
+    // the dependency itself exports its interface and its function
+    assert_true(has_type(lib.module.exports, "Box"))
+    assert_true(has_type(lib.module.exports, "Pair"))
+    assert_true(has_term(lib.module.exports, "make"))
+    let box_uid = if context.symbol_of(box_id.uid) is Some(sym) {
+      sym.uid()
+    } else {
+      -1
     }
-    Some(lib) => {
-      // the dependency itself exports its interface and its function
+    let put_uid = if context.symbol_of(put_id.uid) is Some(sym) {
+      sym.uid()
+    } else {
+      -1
+    }
+    // module `app`: includes "lib" twice; uses `Box[Int]` as the handled
+    // interface (a type), calls `put` (an operation) and `make` (a term)
+    let box_int = @source.mk_type(
+      sp(),
+      @source.TypeKind::TypeRef(id_ref("Box"), [type_ref("Int")]),
+    )
+    let do_put = do_op("put", [arg(int_lit(1))])
+    let handler = @source.Handler::{
+      uid: @util.fresh_uid(),
+      span: sp(),
+      capability: None,
+      implementation: @source.Implementation::{
+        uid: @util.fresh_uid(),
+        span: sp(),
+        interface: box_int,
+        clauses: [
+          @source.OpClause::{
+            uid: @util.fresh_uid(),
+            span: sp(),
+            id: id_ref("put"),
+            tparams: [],
+            vparams: [vparam(id_def("e"), None)],
+            bparams: [],
+            ret: None,
+            body: returns(unit_lit()),
+            resume: id_def("resume"),
+          },
+        ],
+      },
+    }
+    let try_handle = @source.mk_term(
+      sp(),
+      @source.TermKind::TryHandle(expr(do_put, returns(unit_lit())), [handler]),
+    )
+    let make_call = call("make", [])
+    let app_module = module_decl(
+      "app",
+      [
+        @source.Include::{ path: "lib", span: sp(), },
+        @source.Include::{ path: "lib", span: sp(), },
+      ],
+      [fun_def(id_def("main"), [], None, expr(make_call, returns(try_handle)))],
+    )
+    let deps : Map[String, @namer.ResolvedModule] = { "lib": lib }
+    if resolve_with(app_module, context, deps) is Some(app) {
+      // including a module twice imports it once
+      assert_eq(app.module.includes.length(), 1)
+      assert_false(context.has_errors())
+      // the *type* `Box[Int]` of the dependency resolves to the same symbol
+      if context.symbol_of(box_int.uid) is Some(sym) {
+        assert_eq(sym.uid(), box_uid)
+      } else {
+        fail("expected the symbol to resolve")
+      }
+      // the operation `put` of the dependency resolves
+      if context.symbol_of(put_id.uid) is Some(put_sym) {
+        assert_eq(put_sym.uid(), put_uid)
+        assert_true(call_target_contains(context, do_put.uid, put_sym))
+      } else {
+        fail("expected the symbol to resolve")
+      }
+      // the *term* `make` of the dependency resolves
+      if context.symbol_of(make_id.uid) is Some(make_sym) {
+        assert_true(call_target_contains(context, make_call.uid, make_sym))
+      } else {
+        fail("expected the symbol to resolve")
+      }
+      // resolving the importer did not corrupt the dependency's exports
       assert_true(has_type(lib.module.exports, "Box"))
       assert_true(has_type(lib.module.exports, "Pair"))
       assert_true(has_term(lib.module.exports, "make"))
-      let box_uid = match context.symbol_of(box_id.uid) {
-        Some(sym) => sym.uid()
-        None => -1
-      }
-      let put_uid = match context.symbol_of(put_id.uid) {
-        Some(sym) => sym.uid()
-        None => -1
-      }
-      // module `app`: includes "lib" twice; uses `Box[Int]` as the handled
-      // interface (a type), calls `put` (an operation) and `make` (a term)
-      let box_int = @source.mk_type(
-        sp(),
-        @source.TypeKind::TypeRef(id_ref("Box"), [type_ref("Int")]),
-      )
-      let do_put = do_op("put", [arg(int_lit(1))])
-      let handler = @source.Handler::{
-        uid: @util.fresh_uid(),
-        span: sp(),
-        capability: None,
-        implementation: @source.Implementation::{
-          uid: @util.fresh_uid(),
-          span: sp(),
-          interface: box_int,
-          clauses: [
-            @source.OpClause::{
-              uid: @util.fresh_uid(),
-              span: sp(),
-              id: id_ref("put"),
-              tparams: [],
-              vparams: [vparam(id_def("e"), None)],
-              bparams: [],
-              ret: None,
-              body: returns(unit_lit()),
-              resume: id_def("resume"),
-            },
-          ],
-        },
-      }
-      let try_handle = @source.mk_term(
-        sp(),
-        @source.TermKind::TryHandle(expr(do_put, returns(unit_lit())), [handler]),
-      )
-      let make_call = call("make", [])
-      let app_module = module_decl(
-        "app",
-        [
-          @source.Include::{ path: "lib", span: sp(), },
-          @source.Include::{ path: "lib", span: sp(), },
-        ],
-        [
-          fun_def(
-            id_def("main"),
-            [],
-            None,
-            expr(make_call, returns(try_handle)),
-          ),
-        ],
-      )
-      let deps : Map[String, @namer.ResolvedModule] = { "lib": lib }
-      match resolve_with(app_module, context, deps) {
-        Some(app) => {
-          // including a module twice imports it once
-          assert_eq(app.module.includes.length(), 1)
-          assert_false(context.has_errors())
-          // the *type* `Box[Int]` of the dependency resolves to the same symbol
-          match context.symbol_of(box_int.uid) {
-            Some(sym) => assert_eq(sym.uid(), box_uid)
-            None => fail("expected the symbol to resolve")
-          }
-          // the operation `put` of the dependency resolves
-          match context.symbol_of(put_id.uid) {
-            Some(put_sym) => {
-              assert_eq(put_sym.uid(), put_uid)
-              assert_true(call_target_contains(context, do_put.uid, put_sym))
-            }
-            None => fail("expected the symbol to resolve")
-          }
-          // the *term* `make` of the dependency resolves
-          match context.symbol_of(make_id.uid) {
-            Some(make_sym) =>
-              assert_true(
-                call_target_contains(context, make_call.uid, make_sym),
-              )
-            None => fail("expected the symbol to resolve")
-          }
-          // resolving the importer did not corrupt the dependency's exports
-          assert_true(has_type(lib.module.exports, "Box"))
-          assert_true(has_type(lib.module.exports, "Pair"))
-          assert_true(has_term(lib.module.exports, "make"))
-        }
-        None => {
-          println(messages(context))
-          fail("expected the module to resolve")
-        }
-      }
+    } else {
+      println(messages(context))
+      fail("expected the module to resolve")
     }
+  } else {
+    println(messages(context))
+    fail("expected the module to resolve")
   }
 }

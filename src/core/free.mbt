@@ -174,9 +174,10 @@ fn[T] free_all(xs : ArrayView[T], f : (T) -> Free) -> Free {
 
 ///|
 fn free_opt(s : Stmt?) -> Free {
-  match s {
-    Some(s) => s.free()
-    None => Free::empty()
+  if s is Some(s) {
+    s.free()
+  } else {
+    Free::empty()
   }
 }
 

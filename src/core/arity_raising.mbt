@@ -639,10 +639,10 @@ fn Raise::record_unchecked(self : Raise, id : Sym) -> Constructor {
 
 ///|
 fn Raise::extern_of(self : Raise, id : Sym) -> ExternSig raise EffektError {
-  match self.externs.get(id.uid()) {
-    Some(f) => f
-    None => raise EffektError::Internal("Call of \{id}, which is not an extern")
+  guard self.externs.get(id.uid()) is Some(f) else {
+    raise EffektError::Internal("Call of \{id}, which is not an extern")
   }
+  f
 }
 
 ///|
@@ -715,9 +715,10 @@ fn repr_values(raiser : Raise, tpes : ArrayView[ValueType]) -> Array[ValueType] 
 /// The representation of a block type as a list: a `State[T]` becomes one
 /// `State[Tᵢ]` per component of `T` (upstream `Raise.reprs`).
 fn Raise::reprs(self : Raise, tpe : BlockType) -> Array[BlockType] {
-  match t_state_extract(tpe) {
-    Some(t) => self.repr_value(t).map(u => t_state(u))
-    None => [self.repr_block_type(tpe)]
+  if t_state_extract(tpe) is Some(t) {
+    self.repr_value(t).map(u => t_state(u))
+  } else {
+    [self.repr_block_type(tpe)]
   }
 }
 
@@ -986,10 +987,11 @@ fn Raise::expr(
 ) -> Bind[Array[Expr]] raise EffektError {
   match e {
     ValueVar(id, tpe) =>
-      match env.bound_value(id) {
-        Some(es) => Bind::pure(es)
+      if env.bound_value(id) is Some(es) {
+        Bind::pure(es)
         // a toplevel value keeps the original representation
-        None => self.open(e, tpe)
+      } else {
+        self.open(e, tpe)
       }
     Literal(_, _) => Bind::pure([e])
     PureApp(callee, targs, vargs) => self.pure_call(env, callee, targs, vargs)
@@ -1154,13 +1156,13 @@ fn Raise::pure_call(
   vargs : ArrayView[Expr],
 ) -> Bind[Array[Expr]] raise EffektError {
   let f = self.extern_of(callee.id)
-  match componentwise_element(f, targs, self.containers, self.frozen) {
-    Some(u) => self.componentwise_pure_call(env, f, callee, vargs, u)
-    None =>
-      flat_map_raise(self.packed(env, f, vargs), arguments => {
-        let call = PureApp(callee, targs.to_owned(), arguments)
-        self.open(call, extern_result(f, targs))
-      })
+  if componentwise_element(f, targs, self.containers, self.frozen) is Some(u) {
+    self.componentwise_pure_call(env, f, callee, vargs, u)
+  } else {
+    flat_map_raise(self.packed(env, f, vargs), arguments => {
+      let call = PureApp(callee, targs.to_owned(), arguments)
+      self.open(call, extern_result(f, targs))
+    })
   }
 }
 
@@ -1175,18 +1177,18 @@ fn Raise::impure_call(
   bargs : ArrayView[Block],
 ) -> Bind[Array[Expr]] raise EffektError {
   let f = self.extern_of(callee.id)
-  match componentwise_element(f, targs, self.containers, self.frozen) {
-    Some(u) => self.componentwise_impure_call(env, f, callee, vargs, u)
-    None =>
-      flat_map_raise(self.packed(env, f, vargs), arguments => {
-        let blocks : Array[Block] = []
-        for b in bargs {
-          blocks.push(self.block(env, b))
-        }
-        flat_map_raise(Bind::bind_app(callee, targs, arguments, blocks), v => {
-          self.open(v, extern_result(f, targs))
-        })
+  if componentwise_element(f, targs, self.containers, self.frozen) is Some(u) {
+    self.componentwise_impure_call(env, f, callee, vargs, u)
+  } else {
+    flat_map_raise(self.packed(env, f, vargs), arguments => {
+      let blocks : Array[Block] = []
+      for b in bargs {
+        blocks.push(self.block(env, b))
+      }
+      flat_map_raise(Bind::bind_app(callee, targs, arguments, blocks), v => {
+        self.open(v, extern_result(f, targs))
       })
+    })
   }
 }
 
@@ -1204,9 +1206,10 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
       // remembers them.
       match block {
         BlockVar(bv) =>
-          match env.bound_ref(bv.id) {
-            Some(refs) => self.stmt(env.bind_ref(id, refs), body)
-            None => Def(id, self.block(env, block), self.stmt(env, body))
+          if env.bound_ref(bv.id) is Some(refs) {
+            self.stmt(env.bind_ref(id, refs), body)
+          } else {
+            Def(id, self.block(env, block), self.stmt(env, body))
           }
         _ => Def(id, self.block(env, block), self.stmt(env, body))
       }
@@ -1260,23 +1263,23 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
         // a control call of an extern: the extern sees packed arguments, the
         // continuation the components of the original result
         BlockVar(bv) =>
-          match self.externs.get(bv.id.uid()) {
-            Some(f) =>
-              run_raise(self.packed(env, f, vargs), arguments => {
-                let tmp = Sym::id(Name::local("tmp"))
-                let tpe = extern_result(f, targs)
-                let blocks : Array[Block] = []
-                for b in bargs {
-                  blocks.push(self.block(env, b))
-                }
-                let opened = self.open(ValueVar(tmp, tpe), tpe)
-                Val(
-                  [tmp],
-                  App(Block::BlockVar(bv), targs, arguments, blocks),
-                  run_raise(opened, es => Return(es)),
-                )
-              })
-            None => self.app_generic(env, callee, targs, vargs, bargs)
+          if self.externs.get(bv.id.uid()) is Some(f) {
+            run_raise(self.packed(env, f, vargs), arguments => {
+              let tmp = Sym::id(Name::local("tmp"))
+              let tpe = extern_result(f, targs)
+              let blocks : Array[Block] = []
+              for b in bargs {
+                blocks.push(self.block(env, b))
+              }
+              let opened = self.open(ValueVar(tmp, tpe), tpe)
+              Val(
+                [tmp],
+                App(Block::BlockVar(bv), targs, arguments, blocks),
+                run_raise(opened, es => Return(es)),
+              )
+            })
+          } else {
+            self.app_generic(env, callee, targs, vargs, bargs)
           }
         _ => self.app_generic(env, callee, targs, vargs, bargs)
       }
@@ -1329,12 +1332,11 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
                 lit.body,
               ),
             )
+          } else if default is Some(body) {
+            self.stmt(env, body)
+            // an absurd match (no clauses, no default) keeps its scrutinee
           } else {
-            match default {
-              Some(body) => self.stmt(env, body)
-              // an absurd match (no clauses, no default) keeps its scrutinee
-              None => Match(self.pack(scrutinee_tpe, cs), raised_tpes, [], None)
-            }
+            Match(self.pack(scrutinee_tpe, cs), raised_tpes, [], None)
           }
         })
       } else {
@@ -1458,16 +1460,16 @@ fn Raise::blocks(
 ) -> Array[Block] raise EffektError {
   match b {
     BlockVar(bv) =>
-      match env.bound_ref(bv.id) {
-        Some(refs) =>
-          // the references and the components line up; a shorter list of types
-          // truncates, like upstream's `zip`
-          refs
-          .zip(self.reprs(bv.annotated_tpe))
-          .map(pair => {
-            Block::BlockVar(BlockVar(pair.0, pair.1, bv.annotated_capt))
-          })
-        None => [self.block(env, b)]
+      if env.bound_ref(bv.id) is Some(refs) {
+        // the references and the components line up; a shorter list of types
+        // truncates, like upstream's `zip`
+        refs
+        .zip(self.reprs(bv.annotated_tpe))
+        .map(pair => {
+          Block::BlockVar(BlockVar(pair.0, pair.1, bv.annotated_capt))
+        })
+      } else {
+        [self.block(env, b)]
       }
     _ => [self.block(env, b)]
   }
@@ -1542,12 +1544,12 @@ fn Raise::operation(
 /// The components of a split reference; every `alloc` / `var` binds its
 /// components, so a missing entry is an internal error.
 fn split_ref(id : Sym, env : Env) -> Array[Sym] raise EffektError {
-  match env.bound_ref(id) {
-    Some(refs) => refs
-    None =>
-      raise EffektError::Internal(
-        "Reference \{id} is used before it is split into components",
-      )
+  if env.bound_ref(id) is Some(refs) {
+    refs
+  } else {
+    raise EffektError::Internal(
+      "Reference \{id} is used before it is split into components",
+    )
   }
 }
 
@@ -1587,24 +1589,23 @@ fn Raise::definition(self : Raise, d : Toplevel) -> Toplevel raise EffektError {
   match d {
     ToplevelDef(id, block) => ToplevelDef(id, self.block(self.toplevel, block))
     ToplevelVal(id, binding) =>
-      match self.toplevel.bound_value(id) {
-        Some(_) => ToplevelVal(id, self.stmt(self.toplevel, binding))
-        None => {
-          let tpe = single(binding.infer_type())
-          let params = self
-            .repr_value(tpe)
-            .map(t => ValueParam(Sym::id(id.name()), t))
-          let ids = params.map(p => p.id)
-          let components = params.map(p => Expr::ValueVar(p.id, p.tpe))
-          ToplevelVal(
-            id,
-            Val(
-              ids,
-              self.stmt(self.toplevel, binding),
-              Return([self.pack(tpe, components)]),
-            ),
-          )
-        }
+      if self.toplevel.bound_value(id) is Some(_) {
+        ToplevelVal(id, self.stmt(self.toplevel, binding))
+      } else {
+        let tpe = single(binding.infer_type())
+        let params = self
+          .repr_value(tpe)
+          .map(t => ValueParam(Sym::id(id.name()), t))
+        let ids = params.map(p => p.id)
+        let components = params.map(p => Expr::ValueVar(p.id, p.tpe))
+        ToplevelVal(
+          id,
+          Val(
+            ids,
+            self.stmt(self.toplevel, binding),
+            Return([self.pack(tpe, components)]),
+          ),
+        )
       }
   }
 }
@@ -1767,15 +1768,13 @@ fn is_recursive(id : Sym, dependencies : Map[Int32, Array[Sym]]) -> Bool {
   let stack : Array[Sym] = [id]
   while !stack.is_empty() {
     let next = stack.pop().unwrap()
-    match dependencies.get(next.uid()) {
-      Some(ds) =>
-        for d in ds {
-          if !seen.contains(d) {
-            seen.push(d)
-            stack.push(d)
-          }
+    if dependencies.get(next.uid()) is Some(ds) {
+      for d in ds {
+        if !seen.contains(d) {
+          seen.push(d)
+          stack.push(d)
         }
-      None => ()
+      }
     }
   }
   seen.contains(id)

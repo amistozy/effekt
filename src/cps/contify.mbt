@@ -101,9 +101,10 @@ fn occurrences_stmt(id : Sym, s : Stmt) -> Occurrences {
       occurrences_expr(id, scrutinee)
       .combine(all_occurrences(clauses, c => occurrences_stmt(id, c.body)))
       .combine(
-        match default {
-          Some(body) => occurrences_stmt(id, body)
-          None => Occurrences::none()
+        if default is Some(body) {
+          occurrences_stmt(id, body)
+        } else {
+          Occurrences::none()
         },
       )
     LetDef(_id2, binding, body) =>

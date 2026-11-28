@@ -6,13 +6,14 @@
 /// Writes the generated module and the runner script next to it, returning an
 /// error message when either of them could not be written.
 fn write_output(out : String, js : String) -> String? {
-  match @compiler.write_file(out, js) {
-    Some(message) => Some(message)
-    None =>
-      @compiler.write_file(
-        @compiler.runner_path(out),
-        @compiler.runner_contents(out),
-      )
+  let failed = @compiler.write_file(out, js)
+  if failed is Some(message) {
+    Some(message)
+  } else {
+    @compiler.write_file(
+      @compiler.runner_path(out),
+      @compiler.runner_contents(out),
+    )
   }
 }
 

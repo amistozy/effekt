@@ -322,13 +322,12 @@ fn Transformer::assert_no_bindings(
 ///|
 /// The capture parameter of a lexical region (see `Transformer.region_captures`).
 fn Transformer::region_capture(self : Transformer, region : Sym) -> Sym {
-  match self.region_captures.get(region.uid()) {
-    Some(c) => c
-    None => {
-      let c = Sym::capture_param(region.name())
-      self.region_captures.set(region.uid(), c)
-      c
-    }
+  if self.region_captures.get(region.uid()) is Some(c) {
+    c
+  } else {
+    let c = Sym::capture_param(region.name())
+    self.region_captures.set(region.uid(), c)
+    c
   }
 }
 
@@ -341,9 +340,10 @@ fn Transformer::sym_of_def(
   self : Transformer,
   d : @source.Def,
 ) -> Sym raise EffektError {
-  match self.ctx.symbol_of(d.uid) {
-    Some(s) => s
-    None => self.sym_of_id_def(d.id_def())
+  if self.ctx.symbol_of(d.uid) is Some(s) {
+    s
+  } else {
+    self.sym_of_id_def(d.id_def())
   }
 }
 
@@ -373,65 +373,72 @@ fn Transformer::sym_of_ref(
 /// The *core* type of a value symbol: the source type the typer recorded (or the
 /// binder's own annotation) translated by `transform_value_type`.
 fn Transformer::value_type_of_sym(self : Transformer, sym : Sym) -> ValueType {
-  match self.ctx.value_type_of(sym.uid()) {
-    Some(t) => self.transform_value_type(t)
-    None =>
-      match sym {
-        ValueParam(p) =>
-          match p.tpe {
-            Some(t) => self.transform_value_type(t)
-            None => unknown_value_type()
-          }
-        ValBinder(v) =>
-          match v.tpe {
-            Some(t) => self.transform_value_type(t)
-            None => unknown_value_type()
-          }
-        VarBinder(v) =>
-          match v.tpe {
-            Some(t) => self.transform_value_type(t)
-            None => unknown_value_type()
-          }
-        RegBinder(r) =>
-          match r.tpe {
-            Some(t) => self.transform_value_type(t)
-            None => unknown_value_type()
-          }
-        _ => unknown_value_type()
-      }
+  if self.ctx.value_type_of(sym.uid()) is Some(t) {
+    self.transform_value_type(t)
+  } else {
+    match sym {
+      ValueParam(p) =>
+        if p.tpe is Some(t) {
+          self.transform_value_type(t)
+        } else {
+          unknown_value_type()
+        }
+      ValBinder(v) =>
+        if v.tpe is Some(t) {
+          self.transform_value_type(t)
+        } else {
+          unknown_value_type()
+        }
+      VarBinder(v) =>
+        if v.tpe is Some(t) {
+          self.transform_value_type(t)
+        } else {
+          unknown_value_type()
+        }
+      RegBinder(r) =>
+        if r.tpe is Some(t) {
+          self.transform_value_type(t)
+        } else {
+          unknown_value_type()
+        }
+      _ => unknown_value_type()
+    }
   }
 }
 
 ///|
 /// The *core* block type of a symbol; see `value_type_of_sym`.
 fn Transformer::block_type_of_sym(self : Transformer, sym : Sym) -> BlockType {
-  match self.ctx.block_type_of(sym.uid()) {
-    Some(t) => self.transform_block_type(t)
-    None =>
-      match sym {
-        BlockParam(p) =>
-          match p.tpe {
-            Some(t) => self.transform_block_type(t)
-            None => unknown_block_type()
-          }
-        DefBinder(d) =>
-          match d.tpe {
-            Some(t) => self.transform_block_type(t)
-            None => unknown_block_type()
-          }
-        ExternResource(r) => self.transform_block_type(r.tpe)
-        LexicalRegion(_) => t_region()
-        // Upstream computes the block type of a reference binder from its
-        // value type: a `var` (in the current region or in an explicit one)
-        // has type `Ref[S]`, a region is a `Region`.
-        VarBinder(v) => t_state(self.source_value_type(v.tpe))
-        RegBinder(r) => t_state(self.source_value_type(r.tpe))
-        _ =>
-          match sym.annotated_type() {
-            Some(t) => self.transform_block_type(t)
-            None => unknown_block_type()
-          }
-      }
+  if self.ctx.block_type_of(sym.uid()) is Some(t) {
+    self.transform_block_type(t)
+  } else {
+    match sym {
+      BlockParam(p) =>
+        if p.tpe is Some(t) {
+          self.transform_block_type(t)
+        } else {
+          unknown_block_type()
+        }
+      DefBinder(d) =>
+        if d.tpe is Some(t) {
+          self.transform_block_type(t)
+        } else {
+          unknown_block_type()
+        }
+      ExternResource(r) => self.transform_block_type(r.tpe)
+      LexicalRegion(_) => t_region()
+      // Upstream computes the block type of a reference binder from its
+      // value type: a `var` (in the current region or in an explicit one)
+      // has type `Ref[S]`, a region is a `Region`.
+      VarBinder(v) => t_state(self.source_value_type(v.tpe))
+      RegBinder(r) => t_state(self.source_value_type(r.tpe))
+      _ =>
+        if sym.annotated_type() is Some(t) {
+          self.transform_block_type(t)
+        } else {
+          unknown_block_type()
+        }
+    }
   }
 }
 
@@ -442,9 +449,10 @@ fn Transformer::source_value_type(
   self : Transformer,
   tpe : @symbols.ValueType?,
 ) -> ValueType {
-  match tpe {
-    Some(t) => self.transform_value_type(t)
-    None => unknown_value_type()
+  if tpe is Some(t) {
+    self.transform_value_type(t)
+  } else {
+    unknown_value_type()
   }
 }
 
@@ -476,40 +484,40 @@ fn Transformer::state_type_of(
       }
     _ => None
   }
-  match from_block_type {
-    Some(t) => t
-    None =>
-      match sym {
-        VarBinder(_) | RegBinder(_) => {
-          let tpe = self.value_type_of_sym(sym)
-          guard is_unknown_value_type(tpe) else { return tpe }
-          raise EffektError::Internal(
-            "Expected the builtin mutable state `Ref[S]` for `\{sym.name().name}` (a " +
-            "\{sym_kind(sym)}), but neither the block type nor the value type is known.",
-          )
-        }
-        _ =>
-          raise EffektError::Internal(
-            "Expected the builtin mutable state `Ref[S]` for `\{sym.name().name}` (a " +
-            "\{sym_kind(sym)}), but the block type is \{show_core_block_type(self.block_type_of_sym(sym))}.",
-          )
+  if from_block_type is Some(t) {
+    t
+  } else {
+    match sym {
+      VarBinder(_) | RegBinder(_) => {
+        let tpe = self.value_type_of_sym(sym)
+        guard is_unknown_value_type(tpe) else { return tpe }
+        raise EffektError::Internal(
+          "Expected the builtin mutable state `Ref[S]` for `\{sym.name().name}` (a " +
+          "\{sym_kind(sym)}), but neither the block type nor the value type is known.",
+        )
       }
+      _ =>
+        raise EffektError::Internal(
+          "Expected the builtin mutable state `Ref[S]` for `\{sym.name().name}` (a " +
+          "\{sym_kind(sym)}), but the block type is \{show_core_block_type(self.block_type_of_sym(sym))}.",
+        )
+    }
   }
 }
 
 ///|
 fn Transformer::capture_of_sym(self : Transformer, sym : Sym) -> Captures {
-  match self.ctx.capture_of(sym.uid()) {
-    Some(c) => c
-    None =>
-      match sym {
-        BlockParam(p) => CaptureSetOf([p.capture])
-        VarBinder(v) => CaptureSetOf([v.capture])
-        ExternResource(r) => CaptureSetOf([r.capture])
-        ExternFunction(f) => CaptureSetOf(f.capture)
-        LexicalRegion(_) => CaptureSetOf([self.region_capture(sym)])
-        _ => Captures::empty()
-      }
+  if self.ctx.capture_of(sym.uid()) is Some(c) {
+    c
+  } else {
+    match sym {
+      BlockParam(p) => CaptureSetOf([p.capture])
+      VarBinder(v) => CaptureSetOf([v.capture])
+      ExternResource(r) => CaptureSetOf([r.capture])
+      ExternFunction(f) => CaptureSetOf(f.capture)
+      LexicalRegion(_) => CaptureSetOf([self.region_capture(sym)])
+      _ => Captures::empty()
+    }
   }
 }
 
@@ -517,9 +525,10 @@ fn Transformer::capture_of_sym(self : Transformer, sym : Sym) -> Captures {
 /// The inferred type of a tree node, or an unknown type if the typer did not
 /// annotate it.
 fn Transformer::type_of_uid(self : Transformer, uid : Int32) -> ValueType {
-  match self.ctx.value_type_of(uid) {
-    Some(t) => self.transform_value_type(t)
-    None => unknown_value_type()
+  if self.ctx.value_type_of(uid) is Some(t) {
+    self.transform_value_type(t)
+  } else {
+    unknown_value_type()
   }
 }
 
@@ -571,17 +580,16 @@ fn Transformer::is_pure_uid(self : Transformer, uid : Int32) -> Bool {
 
 ///|
 fn Transformer::is_pure_or_io_uid(self : Transformer, uid : Int32) -> Bool {
-  match self.ctx.capture_of(uid) {
-    Some(capt) => captures_pure_or_io(capt)
+  if self.ctx.capture_of(uid) is Some(capt) {
+    captures_pure_or_io(capt)
     // The type checker records capture sets on *symbols*; a binding statement
     // therefore usually has no capture annotation. Fall back to its effect
     // annotation, which is always available: an empty (or absent) effect set
     // means the binding is pure and may sit on the toplevel.
-    None =>
-      match self.ctx.effects_of(uid) {
-        Some(effs) => effects_pure_or_io(effs)
-        None => true
-      }
+  } else if self.ctx.effects_of(uid) is Some(effs) {
+    effects_pure_or_io(effs)
+  } else {
+    true
   }
 }
 
@@ -593,17 +601,17 @@ fn effects_pure_or_io(effs : @symbols.Effects) -> Bool {
     InterfaceType(ctor, _) => Some(ctor)
     _ => None
   }
-  match io {
-    None => false
-    Some(io_sym) =>
-      effs
-      .to_list()
-      .all(e => {
-        match e {
-          InterfaceType(ctor, _) => ctor.uid() == io_sym.uid()
-          _ => false
-        }
-      })
+  if io is Some(io_sym) {
+    effs
+    .to_list()
+    .all(e => {
+      match e {
+        InterfaceType(ctor, _) => ctor.uid() == io_sym.uid()
+        _ => false
+      }
+    })
+  } else {
+    false
   }
 }
 
@@ -701,9 +709,10 @@ fn Transformer::transform_value_param(
   self : Transformer,
   p : @source.ValueParam,
 ) -> ValueParam {
-  let sym = match self.ctx.symbol_of(p.id.uid) {
-    Some(s) => s
-    None => Sym::value_param(Name::local(p.id.name), None, p.id.span)
+  let sym = if self.ctx.symbol_of(p.id.uid) is Some(s) {
+    s
+  } else {
+    Sym::value_param(Name::local(p.id.name), None, p.id.span)
   }
   ValueParam(sym, self.value_type_of_sym(sym))
 }
@@ -713,16 +722,16 @@ fn Transformer::transform_block_param(
   self : Transformer,
   p : @source.BlockParam,
 ) -> BlockParam {
-  let sym = match self.ctx.symbol_of(p.id.uid) {
-    Some(s) => s
-    None =>
-      Sym::block_param(
-        Name::local(p.id.name),
-        None,
-        Sym::capture_param(Name::local(p.id.name)),
-        false,
-        p.id.span,
-      )
+  let sym = if self.ctx.symbol_of(p.id.uid) is Some(s) {
+    s
+  } else {
+    Sym::block_param(
+      Name::local(p.id.name),
+      None,
+      Sym::capture_param(Name::local(p.id.name)),
+      false,
+      p.id.span,
+    )
   }
   BlockParam(
     sym,
@@ -906,12 +915,12 @@ fn Transformer::transform_toplevel(
       result.push(CoreToplevelExtern(ExternData(sym, tps, tbody)))
     }
     @source.ExternInclude(ff, path, contents) => {
-      let contents = match contents {
-        Some(c) => c
-        None =>
-          raise EffektError::Internal(
-            "Extern include `\{path}` should have been resolved before core.Transformer.",
-          )
+      let contents = if contents is Some(c) {
+        c
+      } else {
+        raise EffektError::Internal(
+          "Extern include `\{path}` should have been resolved before core.Transformer.",
+        )
       }
       result.push(CoreToplevelExtern(ExternInclude(ff, contents)))
     }
@@ -935,16 +944,16 @@ fn Transformer::block_param_capture(
   self : Transformer,
   b : @source.BlockParam,
 ) -> Sym {
-  let sym = match self.ctx.symbol_of(b.id.uid) {
-    Some(s) => s
-    None =>
-      Sym::block_param(
-        Name::local(b.id.name),
-        None,
-        Sym::wildcard(),
-        false,
-        b.id.span,
-      )
+  let sym = if self.ctx.symbol_of(b.id.uid) is Some(s) {
+    s
+  } else {
+    Sym::block_param(
+      Name::local(b.id.name),
+      None,
+      Sym::wildcard(),
+      false,
+      b.id.span,
+    )
   }
   match sym {
     BlockParam(p) => p.capture
@@ -957,9 +966,10 @@ fn Transformer::sym_of_constructor(
   self : Transformer,
   c : @source.Constructor,
 ) -> Sym raise EffektError {
-  match self.ctx.symbol_of(c.uid) {
-    Some(s) => s
-    None => self.sym_of_id_def(c.id)
+  if self.ctx.symbol_of(c.uid) is Some(s) {
+    s
+  } else {
+    self.sym_of_id_def(c.id)
   }
 }
 
@@ -1469,29 +1479,26 @@ fn Transformer::transform_as_stmt(
 ) -> Stmt raise EffektError {
   match tree.kind {
     @source.If(guards, thn, els) =>
-      match single_boolean_guard(guards) {
-        Some(cond) => {
-          let c = self.transform_as_expr(cond)
-          let then_stmt = self.insert_bindings(() => self.transform_stmt(thn))
-          let else_stmt = self.insert_bindings(() => self.transform_stmt(els))
-          If(c, then_stmt, else_stmt)
-        }
-        None => {
-          let thn_clause = self.preprocess_patterns(
-            "thn",
-            [],
-            guards,
-            self.insert_bindings(() => self.transform_stmt(thn)),
-          )
-          let els_clause = self.preprocess_patterns(
-            "els",
-            [],
-            [],
-            self.insert_bindings(() => self.transform_stmt(els)),
-          )
-          let tpe = self.inferred_type_of(tree)
-          pm_compile([thn_clause, els_clause], tpe)
-        }
+      if single_boolean_guard(guards) is Some(cond) {
+        let c = self.transform_as_expr(cond)
+        let then_stmt = self.insert_bindings(() => self.transform_stmt(thn))
+        let else_stmt = self.insert_bindings(() => self.transform_stmt(els))
+        If(c, then_stmt, else_stmt)
+      } else {
+        let thn_clause = self.preprocess_patterns(
+          "thn",
+          [],
+          guards,
+          self.insert_bindings(() => self.transform_stmt(thn)),
+        )
+        let els_clause = self.preprocess_patterns(
+          "els",
+          [],
+          [],
+          self.insert_bindings(() => self.transform_stmt(els)),
+        )
+        let tpe = self.inferred_type_of(tree)
+        pm_compile([thn_clause, els_clause], tpe)
       }
 
     // [[ while(cond) { body } ]] =
@@ -1514,33 +1521,33 @@ fn Transformer::transform_as_stmt(
         loop_call,
       )
       let else_branch = self.insert_bindings(() => {
-        match default {
-          Some(d) => self.transform_stmt(d)
-          None => Return([Literal(LUnit, t_unit())])
+        if default is Some(d) {
+          self.transform_stmt(d)
+        } else {
+          Return([Literal(LUnit, t_unit())])
         }
       })
 
-      let loop_body = match single_boolean_guard(guards) {
-        Some(cond) =>
-          self.insert_bindings(() => {
-            If(self.transform_as_expr(cond), then_branch, else_branch)
-          })
-        None =>
-          self.insert_bindings(() => {
-            let then_clause = self.preprocess_patterns(
-              "guard_thn",
-              [],
-              guards,
-              then_branch,
-            )
-            let else_clause = self.preprocess_patterns(
-              "guard_els",
-              [],
-              [],
-              else_branch,
-            )
-            pm_compile([then_clause, else_clause], unknown_value_type())
-          })
+      let loop_body = if single_boolean_guard(guards) is Some(cond) {
+        self.insert_bindings(() => {
+          If(self.transform_as_expr(cond), then_branch, else_branch)
+        })
+      } else {
+        self.insert_bindings(() => {
+          let then_clause = self.preprocess_patterns(
+            "guard_thn",
+            [],
+            guards,
+            then_branch,
+          )
+          let else_clause = self.preprocess_patterns(
+            "guard_els",
+            [],
+            [],
+            else_branch,
+          )
+          pm_compile([then_clause, else_clause], unknown_value_type())
+        })
       }
 
       let _ = self.bind_block(
@@ -1851,23 +1858,23 @@ fn Transformer::transform_implementation(
     members.set(op.uid(), cl)
   }
 
-  let interface_tpe = match self.ctx.block_type_of(implementation.uid) {
-    Some(t) => t
-    None =>
-      match implementation.interface.kind {
-        @source.TypeRef(id, _) =>
-          match self.ctx.symbol_of(id.uid) {
-            Some(s) => InterfaceType(s, [])
-            None =>
-              raise EffektError::Internal(
-                "Implementation should have an interface type.",
-              )
-          }
-        _ =>
+  let interface_tpe = if self.ctx.block_type_of(implementation.uid) is Some(t) {
+    t
+  } else {
+    match implementation.interface.kind {
+      @source.TypeRef(id, _) =>
+        if self.ctx.symbol_of(id.uid) is Some(s) {
+          InterfaceType(s, [])
+        } else {
           raise EffektError::Internal(
             "Implementation should have an interface type.",
           )
-      }
+        }
+      _ =>
+        raise EffektError::Internal(
+          "Implementation should have an interface type.",
+        )
+    }
   }
 
   let sig = match interface_tpe {
@@ -1882,12 +1889,12 @@ fn Transformer::transform_implementation(
 
   let operations : Array[Operation] = []
   for op_sym in interface_operations(sig) {
-    match members.get(op_sym.uid()) {
-      Some(cl) => operations.push(self.transform_op_clause(cl, prompt))
-      None =>
-        raise EffektError::Internal(
-          "Missing implementation of operation \{op_sym.name().name}.",
-        )
+    if members.get(op_sym.uid()) is Some(cl) {
+      operations.push(self.transform_op_clause(cl, prompt))
+    } else {
+      raise EffektError::Internal(
+        "Missing implementation of operation \{op_sym.name().name}.",
+      )
     }
   }
   Implementation(core_type, operations)
@@ -1904,175 +1911,166 @@ fn Transformer::transform_op_clause(
   let vps = cl.vparams.map(p => self.transform_value_param(p))
   let tps = cl.tparams.map(p => self.sym_of_id_def(p))
 
-  match prompt {
-    Some(prompt) => {
-      let resume_symbol = self.sym_of_id_def(cl.resume)
-      match self.block_type_of_sym(resume_symbol) {
-        // uni-directional
-        // ---------------
-        // [[ def op(x) = ... resume123(...) ... ]]
-        //   =
-        // def op(x) = shift(p) { k =>
-        //   def resume123(y) = resume(k) { return y };
-        //   ... resume123(...) ...
-        // }
-        FunctionType(_, _, [result], _, [answer]) => {
-          let result_tpe = result
-          let answer_tpe = answer
-          // (1) bind the continuation (k) itself
-          let resume_capture = self.transform_captures(
-            self.capture_of_sym(resume_symbol),
-          )
-          let resume_id = Sym::tmp_block("k")
-          let resume_type : BlockType = ResumeType([result_tpe], [answer_tpe])
-          let resume_param = BlockParam(resume_id, resume_type, resume_capture)
-          let resume_var = BlockVar::BlockVar(
-            resume_id, resume_type, resume_capture,
-          )
-          // (2) eta-expand and bind continuation as a function
-          let resume_arg_id = Sym::tmp_value("a")
-          let resume_arg_param = ValueParam(resume_arg_id, result_tpe)
-          let resume_fun = BlockLit::BlockLit(
-            [],
-            [],
-            [resume_arg_param],
-            [],
-            Resume(resume_var, Return([ValueVar(resume_arg_id, result_tpe)])),
-          )
-          Operation(
-            op,
-            tps,
-            [],
-            vps,
-            [],
-            Shift(
-              prompt,
-              resume_param,
-              Def(
-                resume_symbol,
-                BlockLit(resume_fun),
-                self.insert_bindings(() => self.transform_stmt(cl.body)),
-              ),
-            ),
-          )
-        }
-
-        // bi-directional
-        // --------------
-        // [[ def op(x) = ... resume123 { {f} => ... } ... ]]
-        //   =
-        // def op(x) {g} = shift(p) { k =>
-        //   def resume123 {h} = resume(k) { h {g} }
-        //   ... resume123 { {f} => ... } ...
-        // }
-        FunctionType(_, _, _, [arg_tpe], [answer]) => {
-          let result_tpe = match arg_tpe {
-            FunctionType(_, _, _, _, result) => single(result)
-            _ => unknown_value_type()
-          }
-          let answer_tpe = answer
-          let arg_tpe_core = arg_tpe
-          let (cps, bps) : (Array[Captures], Array[BlockType]) = match
-            arg_tpe_core {
-            FunctionType(_, cps, _, bps, _) => (cps, bps)
-            _ => ([], [])
-          }
-          // (0) compute the block parameters from the type of the continuation
-          let bparams : Array[BlockParam] = []
-          for i in 0..<cps.length() {
-            let tpe = if i < bps.length() {
-              bps[i]
-            } else {
-              unknown_block_type()
-            }
-            bparams.push(
-              BlockParam(
-                Sym::tmp_block("g"),
-                tpe,
-                self.transform_captures(cps[i]),
-              ),
-            )
-          }
-          let bvars = bparams.map(b => {
-            Block::BlockVar(BlockVar::BlockVar(b.id, b.tpe, b.capt))
-          })
-
-          // (1) bind the continuation (k) itself
-          let resume_capture = self.transform_captures(
-            self.capture_of_sym(resume_symbol),
-          )
-          let resume_id = Sym::tmp_block("k")
-          let resume_type : BlockType = ResumeType([result_tpe], [answer_tpe])
-          let resume_param = BlockParam(resume_id, resume_type, resume_capture)
-          let resume_var = BlockVar::BlockVar(
-            resume_id, resume_type, resume_capture,
-          )
-
-          // (2) eta-expand and bind continuation as a function
-          let resume_arg_id = Sym::tmp_block("h")
-          let resume_arg_capture = Sym::capture_param(Name::local("h"))
-          let resume_arg_param = BlockParam(
-            resume_arg_id,
-            arg_tpe_core,
-            CaptureSetOf([resume_arg_capture]),
-          )
-          let resume_arg_var = BlockVar::BlockVar(
-            resume_arg_id,
-            arg_tpe_core,
-            CaptureSetOf([resume_arg_capture]),
-          )
-          let resume_fun = BlockLit::BlockLit(
-            [],
-            [resume_arg_capture],
-            [],
-            [resume_arg_param],
-            Resume(resume_var, App(BlockVar(resume_arg_var), [], [], bvars)),
-          )
-
-          Operation(
-            op,
-            tps,
-            cps.map(c => capture_of_captures(self.transform_captures(c))),
-            vps,
-            bparams,
-            Shift(
-              prompt,
-              resume_param,
-              Def(
-                resume_symbol,
-                BlockLit(resume_fun),
-                self.insert_bindings(() => self.transform_stmt(cl.body)),
-              ),
-            ),
-          )
-        }
-        other =>
-          raise EffektError::Internal(
-            "The type of the resumption should be a function type, but is \{show_core_block_type(other)}.",
-          )
-      }
-    }
-    None => {
-      let bps = cl.bparams.map(p => self.transform_block_param(p))
-      let cps : Array[Sym] = []
-      for b in cl.bparams {
-        cps.push(
-          capture_of_captures(
-            self.transform_captures(
-              self.capture_of_sym(self.sym_of_id_def(b.id)),
+  if prompt is Some(prompt) {
+    let resume_symbol = self.sym_of_id_def(cl.resume)
+    match self.block_type_of_sym(resume_symbol) {
+      // uni-directional
+      // ---------------
+      // [[ def op(x) = ... resume123(...) ... ]]
+      //   =
+      // def op(x) = shift(p) { k =>
+      //   def resume123(y) = resume(k) { return y };
+      //   ... resume123(...) ...
+      // }
+      FunctionType(_, _, [result], _, [answer]) => {
+        let result_tpe = result
+        let answer_tpe = answer
+        // (1) bind the continuation (k) itself
+        let resume_capture = self.transform_captures(
+          self.capture_of_sym(resume_symbol),
+        )
+        let resume_id = Sym::tmp_block("k")
+        let resume_type : BlockType = ResumeType([result_tpe], [answer_tpe])
+        let resume_param = BlockParam(resume_id, resume_type, resume_capture)
+        let resume_var = BlockVar::BlockVar(
+          resume_id, resume_type, resume_capture,
+        )
+        // (2) eta-expand and bind continuation as a function
+        let resume_arg_id = Sym::tmp_value("a")
+        let resume_arg_param = ValueParam(resume_arg_id, result_tpe)
+        let resume_fun = BlockLit::BlockLit(
+          [],
+          [],
+          [resume_arg_param],
+          [],
+          Resume(resume_var, Return([ValueVar(resume_arg_id, result_tpe)])),
+        )
+        Operation(
+          op,
+          tps,
+          [],
+          vps,
+          [],
+          Shift(
+            prompt,
+            resume_param,
+            Def(
+              resume_symbol,
+              BlockLit(resume_fun),
+              self.insert_bindings(() => self.transform_stmt(cl.body)),
             ),
           ),
         )
       }
-      Operation(
-        op,
-        tps,
-        cps,
-        vps,
-        bps,
-        self.insert_bindings(() => self.transform_stmt(cl.body)),
+
+      // bi-directional
+      // --------------
+      // [[ def op(x) = ... resume123 { {f} => ... } ... ]]
+      //   =
+      // def op(x) {g} = shift(p) { k =>
+      //   def resume123 {h} = resume(k) { h {g} }
+      //   ... resume123 { {f} => ... } ...
+      // }
+      FunctionType(_, _, _, [arg_tpe], [answer]) => {
+        let result_tpe = match arg_tpe {
+          FunctionType(_, _, _, _, result) => single(result)
+          _ => unknown_value_type()
+        }
+        let answer_tpe = answer
+        let arg_tpe_core = arg_tpe
+        let (cps, bps) : (Array[Captures], Array[BlockType]) = match
+          arg_tpe_core {
+          FunctionType(_, cps, _, bps, _) => (cps, bps)
+          _ => ([], [])
+        }
+        // (0) compute the block parameters from the type of the continuation
+        let bparams : Array[BlockParam] = []
+        for i in 0..<cps.length() {
+          let tpe = if i < bps.length() { bps[i] } else { unknown_block_type() }
+          bparams.push(
+            BlockParam(
+              Sym::tmp_block("g"),
+              tpe,
+              self.transform_captures(cps[i]),
+            ),
+          )
+        }
+        let bvars = bparams.map(b => {
+          Block::BlockVar(BlockVar::BlockVar(b.id, b.tpe, b.capt))
+        })
+
+        // (1) bind the continuation (k) itself
+        let resume_capture = self.transform_captures(
+          self.capture_of_sym(resume_symbol),
+        )
+        let resume_id = Sym::tmp_block("k")
+        let resume_type : BlockType = ResumeType([result_tpe], [answer_tpe])
+        let resume_param = BlockParam(resume_id, resume_type, resume_capture)
+        let resume_var = BlockVar::BlockVar(
+          resume_id, resume_type, resume_capture,
+        )
+
+        // (2) eta-expand and bind continuation as a function
+        let resume_arg_id = Sym::tmp_block("h")
+        let resume_arg_capture = Sym::capture_param(Name::local("h"))
+        let resume_arg_param = BlockParam(
+          resume_arg_id,
+          arg_tpe_core,
+          CaptureSetOf([resume_arg_capture]),
+        )
+        let resume_arg_var = BlockVar::BlockVar(
+          resume_arg_id,
+          arg_tpe_core,
+          CaptureSetOf([resume_arg_capture]),
+        )
+        let resume_fun = BlockLit::BlockLit(
+          [],
+          [resume_arg_capture],
+          [],
+          [resume_arg_param],
+          Resume(resume_var, App(BlockVar(resume_arg_var), [], [], bvars)),
+        )
+
+        Operation(
+          op,
+          tps,
+          cps.map(c => capture_of_captures(self.transform_captures(c))),
+          vps,
+          bparams,
+          Shift(
+            prompt,
+            resume_param,
+            Def(
+              resume_symbol,
+              BlockLit(resume_fun),
+              self.insert_bindings(() => self.transform_stmt(cl.body)),
+            ),
+          ),
+        )
+      }
+      other =>
+        raise EffektError::Internal(
+          "The type of the resumption should be a function type, but is \{show_core_block_type(other)}.",
+        )
+    }
+  } else {
+    let bps = cl.bparams.map(p => self.transform_block_param(p))
+    let cps : Array[Sym] = []
+    for b in cl.bparams {
+      cps.push(
+        capture_of_captures(
+          self.transform_captures(self.capture_of_sym(self.sym_of_id_def(b.id))),
+        ),
       )
     }
+    Operation(
+      op,
+      tps,
+      cps,
+      vps,
+      bps,
+      self.insert_bindings(() => self.transform_stmt(cl.body)),
+    )
   }
 }
 
@@ -2294,9 +2292,10 @@ fn Transformer::bound_in_pattern(
 ) -> Array[ValueParam] {
   match p.kind {
     @source.AnyPattern(id) => {
-      let sym = match self.ctx.symbol_of(id.uid) {
-        Some(s) => s
-        None => Sym::value_param(Name::local(id.name), None, id.span)
+      let sym = if self.ctx.symbol_of(id.uid) is Some(s) {
+        s
+      } else {
+        Sym::value_param(Name::local(id.name), None, id.span)
       }
       [ValueParam(sym, self.value_type_of_sym(sym))]
     }
@@ -2323,9 +2322,10 @@ fn Transformer::bound_types_in_pattern(
 ) -> Array[Sym] {
   match p.kind {
     @source.TagPattern(_, patterns) => {
-      let out = match self.ctx.pattern_existentials_of(p.uid) {
-        Some(params) => params.copy()
-        None => []
+      let out = if self.ctx.pattern_existentials_of(p.uid) is Some(params) {
+        params.copy()
+      } else {
+        []
       }
       for inner in patterns {
         out.append(self.bound_types_in_pattern(inner))
@@ -2363,9 +2363,11 @@ fn Transformer::transform_pattern(
       // its `Annotations.TypeParameters`; the typer records exactly those on the
       // pattern node ([[Context::assign_pattern_existentials]]), because it
       // freshens them per occurrence.
-      let existentials = match self.ctx.pattern_existentials_of(p.uid) {
-        Some(params) => params.copy()
-        None => []
+      let existentials = if self.ctx.pattern_existentials_of(p.uid)
+        is Some(params) {
+        params.copy()
+      } else {
+        []
       }
       let sub : Array[PMSubPattern] = []
       for inner in patterns {
@@ -2391,9 +2393,10 @@ fn Transformer::inferred_type_of_pattern(
   self : Transformer,
   p : @source.MatchPattern,
 ) -> ValueType {
-  match self.ctx.value_type_of(p.uid) {
-    Some(t) => self.transform_value_type(t)
-    None => unknown_value_type()
+  if self.ctx.value_type_of(p.uid) is Some(t) {
+    self.transform_value_type(t)
+  } else {
+    unknown_value_type()
   }
 }
 
@@ -2437,24 +2440,24 @@ fn Transformer::equals_for(
       generic = Some(PMEquals(sym, [core_tpe]))
     }
   }
-  match generic {
-    Some(_) => generic
-    None =>
-      // Hand-built symbols (a module that declares its own `infixEq`) carry no
-      // annotation: use the only candidate, as before.
-      match self.eq_functions {
-        [only] =>
-          only
-          .as_callable()
-          .map(c => {
-            if c.tparams.length() == 1 {
-              PMEquals(only, [core_tpe])
-            } else {
-              PMEquals(only, [])
-            }
-          })
-        _ => None
-      }
+  if generic is Some(_) {
+    generic
+  } else {
+    // Hand-built symbols (a module that declares its own `infixEq`) carry no
+    // annotation: use the only candidate, as before.
+    match self.eq_functions {
+      [only] =>
+        only
+        .as_callable()
+        .map(c => {
+          if c.tparams.length() == 1 {
+            PMEquals(only, [core_tpe])
+          } else {
+            PMEquals(only, [])
+          }
+        })
+      _ => None
+    }
   }
 }
 

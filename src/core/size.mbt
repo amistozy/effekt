@@ -11,9 +11,10 @@ fn[T] size_all(xs : ArrayView[T], f : (T) -> Int32) -> Int32 {
 
 ///|
 fn size_opt(s : Stmt?) -> Int32 {
-  match s {
-    Some(s) => s.size()
-    None => 0
+  if s is Some(s) {
+    s.size()
+  } else {
+    0
   }
 }
 
