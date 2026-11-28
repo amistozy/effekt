@@ -1294,9 +1294,13 @@ fn Namer::resolve_term(self : Namer, t : Term) -> Unit raise EffektError {
         Some(@symbols.t_region()),
         @symbols.Sym::capture_param(region_name),
         false,
-        t.span,
+        name.span,
       )
-      self.define_id(name, region)
+      // Upstream `Context.assignSymbol`: the name is attached to the tree, but
+      // the block itself is bound in the scope of the body only. A use after the
+      // region has ended is therefore unresolvable, and the diagnostic points at
+      // the binder (upstream `Scoping.noteEnded`).
+      self.context.assign_symbol(name.uid, region)
       self.in_local_scope(() => {
         self.bind_block(region)
         self.resolve_stmt(body)

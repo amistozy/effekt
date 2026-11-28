@@ -39,8 +39,12 @@ The expected diagnostics of a negative test come either from its `.check` file
 the `// ERROR <text>` / `// WARN <text>` comments in the source — exactly the
 two sources upstream's `EffektTests.scala` uses. The port matches severity, line
 and wording, and `scripts/upstream.ps1 -Strict` compares the whole rendered
-diagnostics of every negative test with its `.check` file: all 253 compared are
-identical to upstream's recording.
+diagnostics of every negative test with its `.check` file: all 255 compared are
+identical to upstream's recording. Four of the tests without a `.check` file
+match in severity and line but word the message differently
+(`neg/parsing/bin_op_negative_number{,_call,_spaced}`, where a `-` in front of a
+number is expected to be reported with the parser's own help, and
+`neg/issue1399`).
 
 Run them with `powershell -File scripts/upstream.ps1` (add `-Filter <substring>`
 to run a subset). The script keeps a baseline that can only grow, apart from a
@@ -49,7 +53,7 @@ re-sync, which re-bases it.
 ## Tests upstream passes that this port does not
 
 At the synced revision the corpus is 468 of 469 positive tests, 91 of 91
-benchmarks, 10 of 10 case studies, 7 of 7 without optimizations and 257 of 261
+benchmarks, 10 of 10 case studies, 7 of 7 without optimizations and 259 of 261
 negative tests. What does not pass:
 
 - **Ambiguous captures of block parameters** (upstream `#1616`): an effect whose
@@ -58,9 +62,6 @@ negative tests. What does not pass:
   `neg/namer/capture_ambiguous_effects`, are *accepted* rather than rejected:
   upstream keeps a block type's captures with the block type instead of in a
   separate list (#1616, not ported) and reports the ambiguity there.
-- **Diagnostics that nest**: `neg/namer/out_of_scope_region` and
-  `neg/overloading/implicit_cutoff_too_deep` (both need a sub-diagnostic this
-  port does not produce).
 
 `stdlib/network/contract` compiles but prints a different message: node's
 `ECONNREFUSED` wording differs on this platform.

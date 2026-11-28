@@ -144,7 +144,11 @@ pub struct Typer {
   /// While set, diagnostics are not reported but only recorded in
   /// `muted_messages`; used to try overload candidates without side effects.
   mut muting : Bool
-  mut muted_error : Bool
+  /// How many error messages were recorded since the muted region was entered.
+  /// A region that ends with an undecided error is only undecided if that one is
+  /// its *only* error: an error of its own rejects the candidate for a reason
+  /// (upstream `Try` compares against the thrown cause there).
+  mut muted_errors : Int32
   /// The diagnostics that were suppressed while trying an overload candidate,
   /// with the span they were reported at: when the only candidate of a call
   /// fails, upstream reports them where they belong instead of folding them into
@@ -154,10 +158,12 @@ pub struct Typer {
   /// are replayed when the candidate is chosen: a hint that only a rejected
   /// candidate produced would point at code that type checks otherwise.
   mut muted_infos : Array[(Span, String)]
-  /// Set when an implicit search was cut off at its depth bound (upstream
-  /// `Failure.Undecided`): the candidate did not fail for a *reason*, it could
-  /// not be decided, so it competes with the candidates that type check.
-  mut cutoff : Bool
+  /// Set when the error that ends the current muted region is not a decision: an
+  /// implicit search was cut off at its depth bound, so whether the candidate
+  /// would type check is unknown (upstream `Failure.Undecided`). An error of the
+  /// region's own rejects the candidate for a reason even then, so only a region
+  /// whose *only* error is that one is undecided (see `muted`).
+  mut muted_cause_undecided : Bool
   /// The span of the tree currently being checked.
   mut focus : Span
   /// Where each fresh unification variable was created (by uid), so that an
@@ -212,10 +218,10 @@ pub fn Typer::Typer(ctx : Context) -> Typer {
       ann: Annotations(),
     },
     muting: false,
-    muted_error: false,
+    muted_errors: 0,
     muted_messages: [],
     muted_infos: [],
-    cutoff: false,
+    muted_cause_undecided: false,
     focus: Span::missing(),
     type_var_spans: Map([]),
     pending_matches: [],
@@ -239,7 +245,7 @@ fn Typer::error(self : Typer, span : Span, msg : String) -> Unit {
 /// overload candidate muting.
 fn Typer::error_message(self : Typer, msg : Message) -> Unit {
   if self.muting {
-    self.muted_error = true
+    self.muted_errors += 1
     self.muted_messages.push(msg)
   } else {
     self.ctx.report(msg)
@@ -282,10 +288,12 @@ fn Typer::info(self : Typer, span : Span, msg : String) -> Unit {
 
 ///|
 /// Runs `f` with the diagnostics muted and returns what the region recorded —
-/// `(value, failed, messages, infos)` — with the enclosing mute state put back
-/// first, so that the caller may report the recorded diagnostics where they
-/// belong. `failed` is the region's own verdict: `error`/`abort` set it, a
-/// warning does not.
+/// `(value, failed, messages, infos, undecided)` — with the enclosing mute state
+/// put back first, so that the caller may report the recorded diagnostics where
+/// they belong. `failed` is the region's own verdict: `error`/`abort` set it, a
+/// warning does not. `undecided` says that the region ended with an error that is
+/// not a decision (upstream `Failure.Undecided`, see `abort_undecided`) and that
+/// it recorded no error of its own.
 ///
 /// `f` normally catches its own abort (that is the point of a muted region), so
 /// a plain `f` keeps the call pure; one that lets the abort through still has
@@ -295,26 +303,32 @@ fn[T] Typer::muted(
   f : () -> T raise?,
 ) -> (T, Bool, Array[Message], Array[(Span, String)], Bool) raise? {
   let muting_before = self.muting
-  let error_before = self.muted_error
-  let cutoff_before = self.cutoff
+  let errors_before = self.muted_errors
+  let undecided_before = self.muted_cause_undecided
   let messages_before = self.muted_messages
   let infos_before = self.muted_infos
   defer {
     self.muting = muting_before
-    self.muted_error = error_before
-    self.cutoff = cutoff_before
+    self.muted_errors = errors_before
+    self.muted_cause_undecided = undecided_before
     self.muted_messages = messages_before
     self.muted_infos = infos_before
   }
   self.muting = true
-  self.muted_error = false
-  self.cutoff = false
+  self.muted_errors = 0
+  self.muted_cause_undecided = false
   self.muted_messages = []
   self.muted_infos = []
   let value = f()
   // The two buffers are handed out rather than copied: the `defer` above puts
   // the enclosing ones back, so nothing else can reach these any more.
-  (value, self.muted_error, self.muted_messages, self.muted_infos, self.cutoff)
+  (
+    value,
+    self.muted_errors > 0,
+    self.muted_messages,
+    self.muted_infos,
+    self.muted_cause_undecided && self.muted_errors == 1,
+  )
 }
 
 ///|
@@ -337,9 +351,25 @@ fn[T] Typer::abort_message(self : Typer, msg : Message) -> T raise EffektError {
 }
 
 ///|
+/// Aborts with a diagnostic that is not a *decision*: the search was cut off
+/// before it could tell whether the candidate fits (upstream `Failure.Undecided`,
+/// which an implicit search at its depth bound raises). An enclosing candidate
+/// that ends with it is undecided too, so it competes with the candidates that do
+/// type check instead of losing against them; an error recorded before it takes
+/// that away again (see `muted`).
+fn[T] Typer::abort_undecided(
+  self : Typer,
+  msg : Message,
+) -> T raise EffektError {
+  self.error_message(msg)
+  self.muted_cause_undecided = true
+  raise EffektError::Fatal(msg.text)
+}
+
+///|
 fn[T] Typer::panic(self : Typer, msg : String) -> T raise EffektError {
   if self.muting {
-    self.muted_error = true
+    self.muted_errors += 1
     self.muted_messages.push(Message::error(self.focus, msg))
   } else {
     self.ctx.info("Internal compiler error: \{msg}")
@@ -2144,9 +2174,9 @@ fn Typer::check_expr(
 /// candidate at its first error (`Context.abort` inside `Try`).
 fn Typer::reject_if_errors(
   self : Typer,
-  errors_before : Bool,
+  errors_before : Int32,
 ) -> Unit raise EffektError {
-  if !errors_before && self.muted_error {
+  if self.muted_errors > errors_before {
     raise EffektError::Fatal("")
   }
 }

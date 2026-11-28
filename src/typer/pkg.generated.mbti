@@ -147,10 +147,10 @@ pub struct Typer {
   ctx : @source.Context
   mut st : TyperState
   mut muting : Bool
-  mut muted_error : Bool
+  mut muted_errors : Int32
   mut muted_messages : Array[@util.Message]
   mut muted_infos : Array[(@util.Span, String)]
-  mut cutoff : Bool
+  mut muted_cause_undecided : Bool
   mut focus : @util.Span
   type_var_spans : Map[Int32, @util.Span]
   pending_matches : Array[PendingMatch]

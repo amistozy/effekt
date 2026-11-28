@@ -86,16 +86,21 @@ fn[T] Typer::check_implicit(
   tpe : String,
   run : () -> T raise EffektError,
 ) -> T raise EffektError {
-  let ((result, failure), muted_error, errors, infos, cut_off) = self.muted(() => {
+  let ((result, failure), muted_errors, errors, infos, undecided) = self.muted(() => {
     (Some(run()), None) catch {
       EffektError::Fatal(msg) => (None, Some(msg))
       EffektError::Internal(m) => raise EffektError::Internal(m)
     }
   })
-  let failed = muted_error || failure is Some(_)
+  let failed = muted_errors || failure is Some(_)
   if failed {
-    self.cutoff = cut_off
-    self.abort_message(implicit_failure(span, stencil, tpe, errors, failure))
+    // The wrapper inherits whether the search it wraps could not decide.
+    let msg = implicit_failure(span, stencil, tpe, errors, failure)
+    if undecided {
+      self.abort_undecided(msg)
+    } else {
+      self.abort_message(msg)
+    }
   }
   for entry in infos {
     self.info(entry.0, entry.1)
@@ -118,19 +123,23 @@ fn[T] Typer::generate_implicit(
   tpe : String,
   generate : () -> T raise EffektError,
 ) -> T raise EffektError {
-  let ((value, failure), _, errors, infos, cut_off) = self.muted(() => {
+  let ((value, failure), _, errors, infos, undecided) = self.muted(() => {
     (Some(generate()), None) catch {
       EffektError::Fatal(msg) => (None, Some(msg))
       EffektError::Internal(m) => raise EffektError::Internal(m)
     }
   })
   if failure is Some(_) {
-    self.cutoff = cut_off
     // Upstream aborts at the *focus*, so everything the attempt recorded is
     // reported at the call: the stencil is resolved before there is a tree to
     // point at.
     let errors = errors.map(entry => { ..entry, span, })
-    self.abort_message(implicit_failure(span, stencil, tpe, errors, failure))
+    let msg = implicit_failure(span, stencil, tpe, errors, failure)
+    if undecided {
+      self.abort_undecided(msg)
+    } else {
+      self.abort_message(msg)
+    }
   }
   for entry in infos {
     self.info(entry.0, entry.1)
@@ -541,10 +550,11 @@ fn[T] Typer::with_implicit_guard(
   if grew && depth > max_implicit_recursion {
     // Upstream reports `ImplicitMaxRecursion`, which is `undecided`: the search
     // was cut off, so the enclosing candidate is not *known* to fail.
-    self.cutoff = true
-    self.abort(
-      self.focus,
-      "Aborted recursive instantiation of the implicit argument \{name} after \{max_implicit_recursion} levels with non-decreasing types.",
+    self.abort_undecided(
+      Message::error(
+        self.focus,
+        "Aborted recursive instantiation of the implicit argument \{name} after \{max_implicit_recursion} levels with non-decreasing types.",
+      ),
     )
   }
   self.st.implicit_stack.set(name, (depth, size))

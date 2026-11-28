@@ -65,7 +65,7 @@ fn Typer::check_call_to(
 ) -> TyRes[ValueType] raise EffektError {
   let callsite = self.st.current
   let span = call.span
-  let errors_before = self.muted_error
+  let errors_before = self.muted_errors
 
   // (0) check that argument and parameter counts align
   //
@@ -438,7 +438,7 @@ fn Typer::try_candidates(
         self.st = b.backup()
       }
     }
-    let ((res, err), failed, muted, infos, cut_off) = self.muted(() => {
+    let ((res, err), failed, muted, infos, undecided) = self.muted(() => {
       (Some(run(c)), "") catch {
         EffektError::Fatal(m) => (None, m)
         EffektError::Internal(m) => (None, m)
@@ -446,7 +446,10 @@ fn Typer::try_candidates(
     })
     if res is Some(r) {
       if failed {
-        failures.push({ sym: c, error: err, muted, undecided: cut_off, })
+        // The attempt returned, but only after reporting an error: that is a
+        // decision against this candidate, whatever its implicit search did on
+        // the way (upstream `Try` rejects a result that recorded an error).
+        failures.push({ sym: c, error: err, muted, undecided: false, })
         if alone {
           self.replay_infos(infos)
         }
@@ -457,19 +460,11 @@ fn Typer::try_candidates(
         successes.push((c, r, state, infos))
       }
     } else {
-      // A candidate that recorded an error is *decided*: it does not fit. A
-      // search that hit its recursion limit on the way there concerns a block
-      // argument that was checked against a type parameter the rejected value
-      // arguments never solved, so it must not turn the candidate into an
-      // undecided one that blocks a sibling that does type check
-      // (`examples/stdlib/list/tails`: `Array::foreach`'s rejection still
-      // checks the block, whose `show` search hits the limit).
-      failures.push({
-        sym: c,
-        error: err,
-        muted,
-        undecided: cut_off && !failed,
-      })
+      // A candidate whose attempt was cut off by the implicit search's depth
+      // bound did not fail for a reason: whether it would type check is unknown
+      // (upstream `Failure.Undecided`), so it competes with the candidates that
+      // do type check instead of being decided against.
+      failures.push({ sym: c, error: err, muted, undecided, })
       if alone {
         self.replay_infos(infos)
       }
@@ -624,8 +619,7 @@ fn Typer::resolve_scope(
     // compete: upstream aborts with an `OverloadResolution` marked `undecided`,
     // whose claim says that a search reached its depth limit. The abort is itself
     // undecided, so an enclosing candidate inherits it.
-    self.cutoff = true
-    self.abort_message(
+    self.abort_undecided(
       self.undecided_overload_message(id.span, successes, undecided),
     )
   }
