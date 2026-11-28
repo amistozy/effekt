@@ -84,9 +84,7 @@ fn middle_end(
     )
   }
   let main_sym = main_sym.unwrap()
-  let required = @symbols.dedup_syms(
-    [main_sym] + @core.required_names(aggregated),
-  )
+  let required = @util.dedup([main_sym] + @core.required_names(aggregated))
   let aggregated = @core.deadcode(aggregated, required)
   // 2c. Monomorphize: upstream runs `core.Mono` right here, before `core.Show`,
   //     because the structural `show` instances it generates only make sense
@@ -222,7 +220,7 @@ pub fn emit(
 fn exports_of(module : @symbols.Module) -> Array[Sym] {
   let exported = module.exports.terms.values().to_array().flatten()
   let defaults = module.defaults.terms.values().to_array().flatten()
-  @symbols.dedup_syms(exported + defaults)
+  @util.dedup(exported + defaults)
 }
 
 ///|
@@ -310,6 +308,6 @@ fn aggregate(
     declarations,
     externs,
     definitions,
-    @symbols.dedup_syms(exports),
+    @util.dedup(exports),
   )
 }

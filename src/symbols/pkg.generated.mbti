@@ -30,10 +30,6 @@ pub fn constructor_tparams(Sym) -> Array[Sym]
 
 pub fn core_builtin_to_string(Sym) -> String?
 
-pub fn dedup_blocks(ArrayView[BlockType]) -> Array[BlockType]
-
-pub fn dedup_syms(ArrayView[Sym]) -> Array[Sym]
-
 pub fn double_type_sym() -> Sym
 
 pub fn ended_by(Scope) -> Array[Sym]
@@ -447,6 +443,7 @@ pub fn Sym::decl(Self) -> @util.Span
 pub fn Sym::def_id(Self) -> @util.Span
 pub fn Sym::error_block_type(@util.Span) -> Self
 pub fn Sym::error_value_type(@util.Span) -> Self
+pub fn Sym::fresh_value(String) -> Self
 pub fn Sym::id(Name) -> Self
 pub fn Sym::is_block_symbol(Self) -> Bool
 pub fn Sym::is_block_type_constructor(Self) -> Bool
@@ -460,6 +457,7 @@ pub fn Sym::is_value_symbol(Self) -> Bool
 pub fn Sym::is_value_type_constructor(Self) -> Bool
 pub fn Sym::lexical_region(Name, @util.Span) -> Self
 pub fn Sym::name(Self) -> Name
+pub fn Sym::operation_interface(Self) -> Self?
 pub fn Sym::resource(Name) -> Self
 pub fn Sym::resume_param() -> Self
 pub fn Sym::tmp_block(String) -> Self

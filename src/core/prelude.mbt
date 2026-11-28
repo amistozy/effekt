@@ -35,7 +35,6 @@ using @symbols {
   type Sym,
   type Name,
   type Captures,
-  dedup_syms,
   captures_union,
   // built-in symbols
   core_builtin_to_string,

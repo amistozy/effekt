@@ -78,7 +78,7 @@ fn Rewrite::rewrite_captures(self : Rewrite, capt : Captures) -> Captures {
         if self.on_id is None {
           capt
         } else {
-          CaptureSetOf(dedup_syms(cs.map(c => self.rewrite_id(c))))
+          CaptureSetOf(@util.dedup(cs.map(c => self.rewrite_id(c))))
         }
       CaptVar(c) =>
         if self.on_id is None {

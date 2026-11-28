@@ -1684,7 +1684,7 @@ fn Transformer::transform_as_stmt(
       let value_args = vargs.map(a => self.transform_as_expr(a.value))
       let block_args = bargs.map(b => self.transform_as_block(b))
       let operation = self.sym_of_ref(id)
-      let interface = operation_interface(operation)
+      let interface = operation.operation_interface().unwrap_or(operation)
       let iface_tparams = type_constructor_tparams(interface).length()
       // The type arguments of the interface come first (upstream:
       // `InterfaceType(operation.interface, typeArguments(c).take(...))`). The
@@ -1766,14 +1766,6 @@ fn Transformer::transform_match(
   }
   let tpe = self.inferred_type_of(tree)
   pm_compile(clauses, tpe)
-}
-
-///|
-fn operation_interface(op : Sym) -> Sym {
-  match op {
-    Operation(o) => o.interface
-    _ => op
-  }
 }
 
 ///|

@@ -248,6 +248,8 @@ pub fn Span::to_span(self : Span, other : Span) -> Span {
 }
 
 ///|
+/// The smallest span covering both. A missing span contributes nothing, and two
+/// spans of different sources cannot be merged: the first one is kept.
 pub fn Span::merge(self : Span, other : Span) -> Span {
   guard self.origin != Missing else { return other }
   guard other.origin != Missing else { return self }
@@ -263,6 +265,11 @@ pub fn Span::position(self : Span) -> Position {
 }
 
 ///|
+/// The text this span covers, reached through its line/column positions.
+///
+/// `text` is the offset-based view and needs a real origin; this one is what a
+/// renderer that works in positions (a diagnostic quoting a line) sees, and
+/// gives the empty string for a span that covers nothing.
 pub fn Span::range_text(self : Span) -> String {
   let from = self.source.offset_to_position(self.start)
   let to = self.source.offset_to_position(self.end)
@@ -471,10 +478,7 @@ pub fn markdown_program(text : String) -> String {
       printed.push("println(repl\{i}().show)")
     }
     // upstream's `main`, appended after the program (see `MarkdownSource`)
-    program = program +
-      "\ndef main() = {\n" +
-      printed.join("\n") +
-      "\n()\n}\n      "
+    program = "\{program}\ndef main() = {\n\{printed.join("\n")}\n()\n}\n      "
   }
   program
 }

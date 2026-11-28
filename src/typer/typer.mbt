@@ -1294,20 +1294,9 @@ fn Typer::unknowns_block(self : Typer, t : BlockType) -> Array[String] {
         out.append(self.unknowns_captures(c))
       }
       out.append(self.unknowns_value(ret))
-      dedup_syms_strings(out)
+      @util.dedup(out)
     }
   }
-}
-
-///|
-fn dedup_syms_strings(xs : ArrayView[String]) -> Array[String] {
-  let out : Array[String] = []
-  for x in xs {
-    if !out.contains(x) {
-      out.push(x)
-    }
-  }
-  out
 }
 
 ///|
@@ -2866,7 +2855,7 @@ fn failure_notes(
     )
   }
   if !claimed {
-    notes.push(@util.Note(issue + ".", None))
+    notes.push(@util.Note("\{issue}.", None))
   }
   notes
 }
@@ -2970,7 +2959,7 @@ fn handler_result_notes(
   // failed (upstream's issue is only passed when the comparison descended into
   // a component).
   if !claimed {
-    notes.push(@util.Note(issue + ".", None))
+    notes.push(@util.Note("\{issue}.", None))
   }
   match resumes_with(handler.resume) {
     Some((argument, syntax)) =>
@@ -3552,11 +3541,9 @@ fn Typer::unify_effects(
     let pairs = entry.1
     if pairs.length() == 1 {
       let (e1, e2) = pairs[0]
-      if !forced.any(pair => {
-          same_interface_type(pair.0, e1) && same_interface_type(pair.1, e2)
-        }) {
-        forced.push((e1, e2))
-      }
+      @util.push_unique_by(forced, (e1, e2), (a, b) => {
+        same_interface_type(a.0, b.0) && same_interface_type(a.1, b.1)
+      })
     }
   }
   for (e1, e2) in forced {
@@ -3566,9 +3553,7 @@ fn Typer::unify_effects(
   let undecided : Array[BlockType] = []
   for (eff, pairs) in candidates {
     if pairs.length() > 1 {
-      if !undecided.any(e => same_interface_type(e, eff)) {
-        undecided.push(eff)
-      }
+      @util.push_unique_by(undecided, eff, same_interface_type)
     }
   }
   if !undecided.is_empty() {
@@ -4127,7 +4112,7 @@ pub fn Typer::resolve_block_type(
         bps.push(b)
       }
       let resolved_effs = effs.effs.map(e => self.resolve_block_type(e))
-      let distinct_effs = @symbols.dedup_blocks(resolved_effs)
+      let distinct_effs = @util.dedup_by(resolved_effs, same_type)
       for e in distinct_effs {
         let capture = Sym::capture_param(effect_name(e))
         cps.push(capture)
@@ -4163,7 +4148,10 @@ pub fn Typer::resolve_block_type(
             vps,
             bps,
             ret,
-            eff_union(inner_effs, Effects(@symbols.dedup_blocks(resolved_effs))),
+            eff_union(
+              inner_effs,
+              Effects(@util.dedup_by(resolved_effs, same_type)),
+            ),
           )
         _ => b
       }
@@ -4190,9 +4178,7 @@ fn Typer::resolve_captures(self : Typer, c : CaptureSetTree) -> Captures {
   let out : Array[Sym] = []
   for id in c.captures {
     if self.ctx.symbol_of(id.uid) is Some(s) {
-      if !out.contains(s) {
-        out.push(s)
-      }
+      @util.push_unique(out, s)
     }
   }
   @symbols.Captures::CaptureSetOf(out)

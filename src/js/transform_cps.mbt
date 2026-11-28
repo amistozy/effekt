@@ -921,21 +921,21 @@ fn to_js_stmt(
           let conts : Map[Int32, @cps.Cont] = Map([])
           for param in scope_values {
             if free_of_block.contains(param) {
-              let tmp = fresh_sym("tmp_\{param.name().name}")
+              let tmp = Sym::fresh_value("tmp_\{param.name().name}")
               stmts.push(Const(PatternVariable(name_def(tmp)), name_ref(param)))
               values.set(param.uid(), @cps.Expr::ValueVar(tmp))
             }
           }
           for param in scope_blocks {
             if free_of_block.contains(param) {
-              let tmp = fresh_sym("tmp_\{param.name().name}")
+              let tmp = Sym::fresh_value("tmp_\{param.name().name}")
               stmts.push(Const(PatternVariable(name_def(tmp)), name_ref(param)))
               blocks.set(param.uid(), @cps.Block::BlockVar(tmp))
             }
           }
           for param in scope_conts {
             if free_of_block.contains(param) {
-              let tmp = fresh_sym("tmp_\{param.name().name}")
+              let tmp = Sym::fresh_value("tmp_\{param.name().name}")
               stmts.push(Const(PatternVariable(name_def(tmp)), name_ref(param)))
               conts.set(param.uid(), @cps.Cont::ContVar(tmp))
             }
@@ -1135,7 +1135,7 @@ fn to_js_stmt(
             let values : Map[Int32, @cps.Expr] = Map([])
             for param in info.vparams + info.bparams {
               if all_free_vars.contains(param) {
-                let tmp = fresh_sym("tmp_\{param.name().name}")
+                let tmp = Sym::fresh_value("tmp_\{param.name().name}")
                 stmts.push(
                   Const(PatternVariable(name_def(tmp)), name_ref(param)),
                 )
@@ -1144,7 +1144,7 @@ fn to_js_stmt(
             }
 
             let tmp_ks = if needs_ks_tmp {
-              let tmp = fresh_sym("tmp_ks")
+              let tmp = Sym::fresh_value("tmp_ks")
               stmts.push(
                 Const(PatternVariable(name_def(tmp)), name_ref(info.ks)),
               )
@@ -1159,7 +1159,7 @@ fn to_js_stmt(
               match k {
                 @cps.Cont::ContVar(kid) if kid.uid() != info.k.uid() => None
                 _ => {
-                  let tmp = fresh_sym("tmp_k")
+                  let tmp = Sym::fresh_value("tmp_k")
                   stmts.push(
                     Const(PatternVariable(name_def(tmp)), name_ref(info.k)),
                   )
@@ -1169,7 +1169,7 @@ fn to_js_stmt(
               // For tail calls, only create a temporary if `k1` appears in the
               // arguments
             } else if free_in_args.contains(info.k) {
-              let tmp = fresh_sym("tmp_k")
+              let tmp = Sym::fresh_value("tmp_k")
               stmts.push(
                 Const(PatternVariable(name_def(tmp)), name_ref(info.k)),
               )

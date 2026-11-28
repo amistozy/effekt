@@ -537,7 +537,7 @@ fn unique_candidates(candidates : Array[Sym]) -> Array[Sym] {
   if candidates.length() == 1 {
     candidates
   } else {
-    candidates_in_order(dedup_syms(candidates))
+    candidates_in_order(@util.dedup(candidates))
   }
 }
 
@@ -842,14 +842,15 @@ fn shared_failures(all_failures : ArrayView[FailedCandidate]) -> Array[Message] 
 
 ///|
 /// The diagnostics of one candidate that the shared ones do not already cover
-/// (upstream `OverloadResolution.dependent`).
+/// (upstream `OverloadResolution.dependent`). The filter is against `shared`,
+/// not against what this candidate already reported, so it is not a dedup.
 fn dependent_failures(
   muted : ArrayView[Message],
   shared : ArrayView[Message],
 ) -> Array[Message] {
   let out : Array[Message] = []
   for m in muted {
-    if !shared.any(s => same_message(s, m)) {
+    if !shared.any(other => same_message(other, m)) {
       out.push(m)
     }
   }
@@ -1161,7 +1162,7 @@ fn Typer::check_method_call_to(
         "Expected an interface type as receiver, but got \{recv.tpe}.",
       )
   }
-  if operation_interface(operation) is Some(ctor) && ctor != iface_ctor {
+  if operation.operation_interface() is Some(ctor) && ctor != iface_ctor {
     self.abort(
       receiver.span,
       "Expected an object of interface \{ctor.name().name}, but got \{recv.tpe}.",
@@ -1327,12 +1328,4 @@ fn Typer::fill_in_type_arguments(
     }
   }
   out
-}
-
-///|
-fn operation_interface(op : Sym) -> Sym? {
-  match op {
-    @symbols.Sym::Operation(o) => Some(o.interface)
-    _ => None
-  }
 }

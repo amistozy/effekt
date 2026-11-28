@@ -43,7 +43,7 @@ test "two occurrences of an effect with a function-typed argument are the same t
   assert_false(first == second)
   // ... but they are the same effect.
   assert_true(same_type(first, second))
-  assert_eq(dedup_blocks([first, second]).length(), 1)
+  assert_eq(@util.dedup_by([first, second], same_type).length(), 1)
 }
 
 ///|

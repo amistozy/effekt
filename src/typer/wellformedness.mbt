@@ -39,13 +39,13 @@ fn free_captures_value(t : ValueType) -> Array[Sym] {
     @symbols.ValueType::ValueTypeApp(_, args) => {
       let out : Array[Sym] = []
       for a in args {
-        push_new(out, free_captures_value(a))
+        @util.push_all_unique(out, free_captures_value(a))
       }
       out
     }
     @symbols.ValueType::BoxedType(b, c) => {
       let out = free_captures_block(b)
-      push_new(out, free_captures(c))
+      @util.push_all_unique(out, free_captures(c))
       out
     }
   }
@@ -57,7 +57,7 @@ fn free_captures_block(t : BlockType) -> Array[Sym] {
     @symbols.BlockType::InterfaceType(_, args) => {
       let out : Array[Sym] = []
       for a in args {
-        push_new(out, free_captures_value(a))
+        @util.push_all_unique(out, free_captures_value(a))
       }
       out
     }
@@ -65,18 +65,18 @@ fn free_captures_block(t : BlockType) -> Array[Sym] {
       let bound = capture_params_of(capts)
       let out : Array[Sym] = []
       for v in vps {
-        push_new(out, free_captures_value(v))
+        @util.push_all_unique(out, free_captures_value(v))
       }
       for b in bps {
-        push_new(out, free_captures_block(b))
+        @util.push_all_unique(out, free_captures_block(b))
       }
       for e in effs.effects {
-        push_new(out, free_captures_block(e))
+        @util.push_all_unique(out, free_captures_block(e))
       }
       for c in capts {
-        push_new(out, free_captures(c))
+        @util.push_all_unique(out, free_captures(c))
       }
-      push_new(out, free_captures_value(ret))
+      @util.push_all_unique(out, free_captures_value(ret))
       out.filter(c => !bound.contains(c))
     }
   }
@@ -98,7 +98,7 @@ fn free_types_value(t : ValueType, bound : ArrayView[Sym]) -> Array[Sym] {
     @symbols.ValueType::ValueTypeApp(_, args) => {
       let out : Array[Sym] = []
       for a in args {
-        push_new(out, free_types_value(a, bound))
+        @util.push_all_unique(out, free_types_value(a, bound))
       }
       out
     }
@@ -112,7 +112,7 @@ fn free_types_block(t : BlockType, bound : ArrayView[Sym]) -> Array[Sym] {
     @symbols.BlockType::InterfaceType(_, args) => {
       let out : Array[Sym] = []
       for a in args {
-        push_new(out, free_types_value(a, bound))
+        @util.push_all_unique(out, free_types_value(a, bound))
       }
       out
     }
@@ -120,25 +120,16 @@ fn free_types_block(t : BlockType, bound : ArrayView[Sym]) -> Array[Sym] {
       let inner = bound + tparams
       let out : Array[Sym] = []
       for v in vps {
-        push_new(out, free_types_value(v, inner))
+        @util.push_all_unique(out, free_types_value(v, inner))
       }
       for b in bps {
-        push_new(out, free_types_block(b, inner))
+        @util.push_all_unique(out, free_types_block(b, inner))
       }
       for e in effs.effects {
-        push_new(out, free_types_block(e, inner))
+        @util.push_all_unique(out, free_types_block(e, inner))
       }
-      push_new(out, free_types_value(ret, inner))
+      @util.push_all_unique(out, free_types_value(ret, inner))
       out
-    }
-  }
-}
-
-///|
-fn push_new(out : Array[Sym], xs : ArrayView[Sym]) -> Unit {
-  for x in xs {
-    if !out.contains(x) {
-      out.push(x)
     }
   }
 }
@@ -176,11 +167,7 @@ fn WFScope::empty() -> WFScope {
 /// Extends the scope by the given captures.
 fn WFScope::bind(self : WFScope, captures : ArrayView[Sym]) -> WFScope {
   let cs = self.captures.copy()
-  for c in captures {
-    if !cs.contains(c) {
-      cs.push(c)
-    }
-  }
+  @util.push_all_unique(cs, captures)
   { captures: cs, types: self.types, }
 }
 
@@ -188,11 +175,7 @@ fn WFScope::bind(self : WFScope, captures : ArrayView[Sym]) -> WFScope {
 /// Extends the scope by the given type parameters.
 fn WFScope::bind_types(self : WFScope, types : ArrayView[Sym]) -> WFScope {
   let ts = self.types.copy()
-  for t in types {
-    if !ts.contains(t) {
-      ts.push(t)
-    }
-  }
+  @util.push_all_unique(ts, types)
   { captures: self.captures, types: ts, }
 }
 
@@ -218,10 +201,7 @@ fn Typer::check_capture_escapes(self : Typer, module : ModuleDecl) -> Unit {
 fn Typer::wf_capability_captures(self : Typer, uid : Int32) -> Array[Sym] {
   let out : Array[Sym] = []
   for c in self.ctx.bound_capabilities_of(uid) {
-    let capt = capture_of_capability(c)
-    if !out.contains(capt) {
-      out.push(capt)
-    }
+    @util.push_unique(out, capture_of_capability(c))
   }
   out
 }
@@ -236,11 +216,7 @@ fn Typer::wf_param_captures(
   let out : Array[Sym] = []
   for bp in bparams {
     if self.ctx.symbol_of(bp.id.uid) is Some(sym) {
-      for c in self.lookup_capture(sym).to_array() {
-        if !out.contains(c) {
-          out.push(c)
-        }
-      }
+      @util.push_all_unique(out, self.lookup_capture(sym).to_array())
     }
   }
   out
@@ -254,14 +230,8 @@ fn Typer::wf_param_captures(
 fn Typer::wf_mutable_captures(self : Typer, sym : Sym) -> Array[Sym] {
   let out = self.lookup_capture(sym).to_array()
   match sym {
-    @symbols.Sym::VarBinder(v) =>
-      if !out.contains(v.capture) {
-        out.push(v.capture)
-      }
-    @symbols.Sym::RegBinder(r) =>
-      if !out.contains(r.region) {
-        out.push(r.region)
-      }
+    @symbols.Sym::VarBinder(v) => @util.push_unique(out, v.capture)
+    @symbols.Sym::RegBinder(r) => @util.push_unique(out, r.region)
     _ => ()
   }
   out
@@ -378,7 +348,7 @@ fn Typer::wf_pattern_existentials(
       // would give the shared ones and miss the ones the inferred types mention.
       if self.ctx.pattern_existentials_of(pattern.uid) is Some(fresh) {
         for sym in fresh {
-          push_new(out, [sym])
+          @util.push_unique(out, sym)
         }
       } else if self.ctx.symbol_of(id.uid) is Some(sym) {
         let all = constructor_tparams(sym)
@@ -388,18 +358,18 @@ fn Typer::wf_pattern_existentials(
           0
         }
         for t in all[universals:] {
-          push_new(out, [t])
+          @util.push_unique(out, t)
         }
       }
       for p in patterns {
-        push_new(out, self.wf_pattern_existentials(p))
+        @util.push_all_unique(out, self.wf_pattern_existentials(p))
       }
       out
     }
     @source.PatternKind::MultiPattern(patterns) => {
       let out : Array[Sym] = []
       for p in patterns {
-        push_new(out, self.wf_pattern_existentials(p))
+        @util.push_all_unique(out, self.wf_pattern_existentials(p))
       }
       out
     }

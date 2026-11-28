@@ -36,18 +36,9 @@ fn reset_arity(body : @core.Stmt, prompt : @core.BlockParam) -> Int32 {
 }
 
 ///|
-/// A fresh value symbol with the given name.
-///
-/// Upstream `core.Id(name)` mints an `Id` that is compared by name; here
-/// symbols are compared by `uid`, so every call mints a genuinely fresh symbol.
-fn fresh_sym(name : String) -> Sym {
-  @symbols.Sym::value_param(@symbols.Name::local(name), None, Span::missing())
-}
-
-///|
 /// A fresh symbol with the same name as `hint` (upstream: `Id(hint)`).
 fn fresh_like(hint : Sym) -> Sym {
-  fresh_sym(hint.name().name)
+  Sym::fresh_value(hint.name().name)
 }
 
 ///|
@@ -60,7 +51,7 @@ fn fresh_like(hint : Sym) -> Sym {
 /// continuation and lose a value.
 fn dealloc_hints(body : @core.Stmt) -> Array[Sym] {
   let types = body.infer_type() catch { _ => [@core.t_unit()] }
-  types.map(_ => fresh_sym("tmp"))
+  types.map(_ => Sym::fresh_value("tmp"))
 }
 
 // ---------------------------------------------------------------------------
@@ -95,7 +86,7 @@ fn Continuation::reify(self : Continuation) -> Cont raise EffektError {
     Dynamic(id) => ContVar(id)
     Static(hints, k) => {
       let params = hints.map(fresh_like)
-      let ks = fresh_sym("ks")
+      let ks = Sym::fresh_value("ks")
       ContLam(ContLam(params, ks, k(params.map(v => ValueVar(v)), ks)))
     }
   }
@@ -120,7 +111,7 @@ fn with_joinpoint(
   match k {
     Dynamic(_) => body(k)
     Static(_, _) => {
-      let name = fresh_sym("k")
+      let name = Sym::fresh_value("k")
       match k.reify() {
         ContLam(reified) =>
           if reified.body.size() <= 5 {
@@ -222,8 +213,8 @@ fn transform_toplevel(
   match definition {
     @core.ToplevelDef(id, block) => ToplevelDef(id, transform_block(block, ctx))
     @core.ToplevelVal(id, stmt) => {
-      let ks = fresh_sym("ks")
-      let k = fresh_sym("k")
+      let ks = Sym::fresh_value("ks")
+      let k = Sym::fresh_value("k")
       ToplevelVal(id, ks, k, transform_stmt(stmt, ks, Dynamic(k), ctx))
     }
   }
@@ -405,8 +396,8 @@ fn transform_stmt(
     @core.Reset(block_lit) =>
       match block_lit.bparams {
         [prompt] => {
-          let ks2 = fresh_sym("ks")
-          let k2 = fresh_sym("k")
+          let ks2 = Sym::fresh_value("ks")
+          let k2 = Sym::fresh_value("k")
           // upstream `stmt.tpe.size`: how many values the body returns, which the
           // continuation the reset returns to (`RETURN_n`) has to accept
           let arity = reset_arity(block_lit.body, prompt)
@@ -428,8 +419,8 @@ fn transform_stmt(
 
     // Only unidirectional, yet.
     @core.Shift(prompt, resume, body) => {
-      let ks2 = fresh_sym("ks")
-      let k2 = fresh_sym("k")
+      let ks2 = Sym::fresh_value("ks")
+      let k2 = Sym::fresh_value("k")
       let translated_body = BlockLit::BlockLit(
         [],
         [resume.id],
@@ -440,8 +431,8 @@ fn transform_stmt(
       Shift(prompt.id, translated_body, MetaCont(ks), k.reify_at(None))
     }
     @core.Resume(cont, body) => {
-      let ks2 = fresh_sym("ks")
-      let k2 = fresh_sym("k")
+      let ks2 = Sym::fresh_value("ks")
+      let k2 = Sym::fresh_value("k")
       Resume(
         cont.id,
         BlockLit::BlockLit(
@@ -534,8 +525,8 @@ fn transform_op(
   op : @core.Operation,
   ctx : TransformationContext,
 ) -> Operation raise EffektError {
-  let ks = fresh_sym("ks")
-  let k = fresh_sym("k")
+  let ks = Sym::fresh_value("ks")
+  let k = Sym::fresh_value("k")
   let vparams = op.vparams.map(p => p.id)
   let bparams = op.bparams.map(p => p.id)
   Operation(
@@ -576,8 +567,8 @@ fn transform_block_lit(
   block : @core.BlockLit,
   ctx : TransformationContext,
 ) -> BlockLit raise EffektError {
-  let ks = fresh_sym("ks")
-  let k = fresh_sym("k")
+  let ks = Sym::fresh_value("ks")
+  let k = Sym::fresh_value("k")
   let vparams = block.vparams.map(p => p.id)
   let bparams = block.bparams.map(p => p.id)
   BlockLit::BlockLit(

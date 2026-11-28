@@ -25,11 +25,7 @@ pub fn Bindings::import_all(self : Bindings, other : Bindings) -> Unit {
   for name, syms in other.terms {
     let existing = self.terms.get(name).unwrap_or([])
     let combined = existing.copy()
-    for sym in syms {
-      if !combined.contains(sym) {
-        combined.push(sym)
-      }
-    }
+    @util.push_all_unique(combined, syms)
     self.terms.set(name, combined)
   }
   for name, tpe in other.types {
@@ -51,9 +47,7 @@ pub fn Bindings::import_all(self : Bindings, other : Bindings) -> Unit {
 /// ambiguous.
 pub fn Bindings::add_term(self : Bindings, name : String, sym : Sym) -> Unit {
   let existing = self.terms.get(name).unwrap_or([]).copy()
-  if !existing.contains(sym) {
-    existing.push(sym)
-  }
+  @util.push_unique(existing, sym)
   self.terms.set(name, existing)
 }
 
@@ -313,6 +307,9 @@ pub fn Scoping::lookup_capture(
 }
 
 ///|
+/// The candidates of `name` in every scope of the chain that has any, innermost
+/// scope first, each scope filtered by `filter`: the groups that overload
+/// resolution tries one scope at a time.
 pub fn Scoping::lookup_overloaded(
   self : Scoping,
   path : ArrayView[String],
@@ -715,6 +712,8 @@ pub fn Scoping::define_capture(
 }
 
 ///|
+/// What this scope exports: everything bound at its top level, including what
+/// its namespaces export.
 pub fn Scoping::exports(self : Scoping) -> Bindings {
   self.scope.bindings()
 }

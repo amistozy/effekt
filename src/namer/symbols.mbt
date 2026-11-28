@@ -368,14 +368,6 @@ fn set_record_constructor(sym : Sym, ctor : Sym) -> Unit {
 }
 
 ///|
-fn operation_interface(sym : Sym) -> Sym {
-  match sym {
-    @symbols.Sym::Operation(o) => o.interface
-    _ => @symbols.Sym::wildcard()
-  }
-}
-
-///|
 /// The type a constructor constructs, rendered for diagnostics.
 fn constructor_type_text(sym : Sym) -> String {
   match sym {
@@ -387,5 +379,5 @@ fn constructor_type_text(sym : Sym) -> String {
 ///|
 /// Removes duplicates from a nested array of symbols, preserving order.
 fn flatten_syms(xs : Array[Array[Sym]]) -> Array[Sym] {
-  @symbols.dedup_syms(xs.flatten())
+  @util.dedup(xs.flatten())
 }

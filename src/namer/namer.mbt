@@ -1767,7 +1767,7 @@ fn Namer::resolve_function_calltarget(
         )
         for op in ops {
           error = error.help(
-            "There is an equally named effect operation \{op.name().name} of interface \{operation_interface(op).name().name}. Use syntax `do \{id_text(id)}()` to call it.",
+            "There is an equally named effect operation \{op.name().name} of interface \{op.operation_interface().unwrap_or(@symbols.Sym::wildcard()).name().name}. Use syntax `do \{id_text(id)}()` to call it.",
           )
         }
         // Only when there is no operation of that name does upstream look for a
@@ -2283,7 +2283,7 @@ fn Namer::resolve_capture_set(
   capt : CaptureSetTree,
 ) -> Captures raise EffektError {
   let syms = capt.captures.map(id => self.resolve_capture_id(id))
-  @symbols.CaptureSetOf(@symbols.dedup_syms(syms))
+  @symbols.CaptureSetOf(@util.dedup(syms))
 }
 
 // ---------------------------------------------------------------------------

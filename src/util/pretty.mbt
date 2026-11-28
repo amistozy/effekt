@@ -33,6 +33,8 @@ pub fn text(s : String) -> Doc {
 }
 
 ///|
+/// `a` followed by `b`. The empty document is the identity, so concatenating
+/// never builds a node that has to be skipped again while rendering.
 pub fn doc_cat(a : Doc, b : Doc) -> Doc {
   match (a, b) {
     (Empty, _) => b
@@ -42,21 +44,29 @@ pub fn doc_cat(a : Doc, b : Doc) -> Doc {
 }
 
 ///|
+/// A space that stays a space: this is the separator that must not turn into a
+/// line break when the enclosing group is broken (`doc_line` is that one).
 pub fn doc_space() -> Doc {
   Text(" ")
 }
 
 ///|
+/// A break: a space when the enclosing group fits on one line, a newline
+/// otherwise. `HardLine` breaks unconditionally.
 pub fn doc_line() -> Doc {
   Line
 }
 
 ///|
+/// Indents the lines `d` breaks by `n`, relative to the indentation `d` is
+/// written at.
 pub fn doc_nest(n : Int32, d : Doc) -> Doc {
   Nest(n, d)
 }
 
 ///|
+/// Writes `d` on one line when it fits into the width that is left, and with its
+/// breaks otherwise. This is the one place a layout decision is made.
 pub fn doc_group(d : Doc) -> Doc {
   Group(d)
 }
@@ -68,6 +78,7 @@ pub fn doc_spacecat(a : Doc, b : Doc) -> Doc {
 }
 
 ///|
+/// `docs` back to back.
 pub fn hcat(docs : ArrayView[Doc]) -> Doc {
   docs.fold(init=Empty, doc_cat)
 }
@@ -82,6 +93,7 @@ fn separated_by(docs : ArrayView[Doc], sep : Doc) -> Doc {
 }
 
 ///|
+/// `docs` one per line, whether the enclosing group fits or not.
 pub fn vcat(docs : ArrayView[Doc]) -> Doc {
   separated_by(docs, HardLine)
 }
@@ -94,6 +106,7 @@ pub fn vsep(docs : ArrayView[Doc]) -> Doc {
 }
 
 ///|
+/// `docs` separated by a single space.
 pub fn hsep(docs : ArrayView[Doc]) -> Doc {
   separated_by(docs, doc_space())
 }

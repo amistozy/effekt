@@ -184,7 +184,7 @@ fn d_captures(capt : Captures) -> Doc {
   // Upstream `PrettyPrinter.toDoc(capt)` sorts by `_.name.name`, i.e. with
   // Scala's lexicographic `Ordering[String]`; `String`'s own `Compare` here
   // orders by length first, so `lexical_compare` is the matching ordering.
-  let syms = dedup_syms(capt.to_array())
+  let syms = @util.dedup(capt.to_array())
   let key = (s : Sym) => s.name().name
   syms.mut_view().stable_sort_by((a, b) => key(a).lexical_compare(key(b)))
   braces_list(syms.map(d_id))

@@ -18,6 +18,10 @@ pub fn[A] close_matches(String, ArrayView[Array[A]], (A) -> String) -> CloseMatc
 
 pub fn comma() -> Doc
 
+pub fn[T : Eq] dedup(ArrayView[T]) -> Array[T]
+
+pub fn[T] dedup_by(ArrayView[T], (T, T) -> Bool) -> Array[T]
+
 pub fn did_you_mean(String, ArrayView[Array[String]], (String) -> String?) -> String?
 
 pub fn did_you_mean_type(String) -> String?
@@ -57,6 +61,14 @@ pub fn parens_inner(Doc) -> Doc
 pub fn parens_list(ArrayView[Doc]) -> Doc
 
 pub fn punctuate(ArrayView[Doc], Doc) -> Doc
+
+pub fn[T : Eq] push_all_unique(Array[T], ArrayView[T]) -> Unit
+
+pub fn[T] push_all_unique_by(Array[T], ArrayView[T], (T, T) -> Bool) -> Unit
+
+pub fn[T : Eq] push_unique(Array[T], T) -> Unit
+
+pub fn[T] push_unique_by(Array[T], T, (T, T) -> Bool) -> Unit
 
 pub fn render(Doc) -> String
 

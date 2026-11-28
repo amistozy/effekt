@@ -17,7 +17,6 @@ using @symbols {
   type BlockType,
   type Effects,
   type Captures,
-  dedup_syms,
   same_type,
   canonical_order,
   t_unit,
@@ -142,9 +141,7 @@ fn eff_union_of(effs : ArrayView[Effects]) -> Effects {
   let out : Array[BlockType] = []
   for e in effs {
     for x in e.effects {
-      if !out.any(y => same_type(x, y)) {
-        out.push(x)
-      }
+      @util.push_unique_by(out, x, same_type)
     }
   }
   Effects(out)

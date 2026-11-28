@@ -25,11 +25,15 @@ pub fn Name::anon() -> Name {
 }
 
 ///|
+/// The name with its last component renamed: the qualification is kept, so a
+/// renamed symbol stays in its namespace.
 pub fn Name::rename(self : Name, f : (String) -> String) -> Name {
   { path: self.path, name: f(self.name), }
 }
 
 ///|
+/// The name as it is written in source: `path::name`, or just `name` when it is
+/// local.
 pub fn Name::qualified_name(self : Name) -> String {
   if self.path.is_empty() {
     self.name

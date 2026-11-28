@@ -569,6 +569,17 @@ pub fn Sym::is_operation(self : Sym) -> Bool {
   self is Operation(_)
 }
 
+///|
+/// The interface an operation belongs to, if `sym` is one. A caller that knows
+/// it has an operation supplies its own fallback (`core` keeps the symbol and
+/// the namer a wildcard), which is why this answers `None` instead of choosing.
+pub fn Sym::operation_interface(self : Sym) -> Sym? {
+  match self {
+    Operation(o) => Some(o.interface)
+    _ => None
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Constructors
 // ---------------------------------------------------------------------------
@@ -597,6 +608,16 @@ pub fn Sym::resume_param() -> Sym {
 ///|
 pub fn Sym::wildcard() -> Sym {
   Wildcard({ base: anon_base("_"), })
+}
+
+///|
+/// A fresh value symbol with the given name.
+///
+/// Upstream `core.Id(name)` mints an `Id` that is compared by name; here symbols
+/// are compared by `uid`, so every call mints a genuinely fresh symbol — the
+/// compiler's phases rely on that when they mint continuations (`ks`, `k`).
+pub fn Sym::fresh_value(name : String) -> Sym {
+  Sym::value_param(Name::local(name), None, Span::missing())
 }
 
 ///|
@@ -874,7 +895,7 @@ pub fn Captures::to_array(self : Captures) -> Array[Sym] {
 ///|
 pub fn Captures::union(self : Captures, other : Captures) -> Captures {
   match (self, other) {
-    (CaptureSetOf(a), CaptureSetOf(b)) => CaptureSetOf(dedup_syms(a + b))
+    (CaptureSetOf(a), CaptureSetOf(b)) => CaptureSetOf(@util.dedup(a + b))
     (CaptVar(c), _other) => CaptVar(c)
     (_self, CaptVar(c)) => CaptVar(c)
   }
@@ -909,17 +930,6 @@ pub impl Show for Captures with fn output(self, logger) {
 }
 
 ///|
-pub fn dedup_syms(xs : ArrayView[Sym]) -> Array[Sym] {
-  let out : Array[Sym] = []
-  for x in xs {
-    if !out.contains(x) {
-      out.push(x)
-    }
-  }
-  out
-}
-
-///|
 /// The union of the captures that `solution` maps the captures of `cs` to; a
 /// capture without an entry is kept itself. The order is preserved and
 /// duplicates are dropped, so this is the substitution's view of a capture set:
@@ -935,14 +945,9 @@ pub fn captures_union(
   let out : Array[Sym] = []
   for c in cs {
     match solution(c) {
-      Some(CaptureSetOf(xs)) =>
-        for x in xs {
-          if !out.contains(x) {
-            out.push(x)
-          }
-        }
-      Some(CaptVar(x)) => if !out.contains(x) { out.push(x) }
-      None => if !out.contains(c) { out.push(c) }
+      Some(CaptureSetOf(xs)) => @util.push_all_unique(out, xs)
+      Some(CaptVar(x)) => @util.push_unique(out, x)
+      None => @util.push_unique(out, c)
     }
   }
   CaptureSetOf(out)

@@ -306,6 +306,9 @@ fn Context::copy_annotations(self : Context, from : Int32, to : Int32) -> Unit {
 }
 
 ///|
+/// Whether the target backend enables the feature flag `flag`
+/// (`Config.feature_flags`): an extern body is only used when the flag it
+/// carries is supported.
 pub fn Context::supports(self : Context, flag : String) -> Bool {
   self.config.feature_flags.contains(flag)
 }

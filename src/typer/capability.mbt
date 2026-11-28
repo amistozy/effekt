@@ -197,19 +197,14 @@ fn CapScope::reached(self : CapScope) -> Array[CapScope] {
 /// compared here: a capability that does not fit them is one of the candidates
 /// that failed, and reporting why is how `neg/capabilities/other_types` reads.
 fn CapScope::candidates_for(self : CapScope, tpe : BlockType) -> Array[Sym] {
-  let ctor = match tpe {
-    @symbols.BlockType::InterfaceType(c, _) => Some(c)
-    @symbols.BlockType::FunctionType(_, _, _, _, _, _) => None
-  }
   let out : Array[Sym] = []
-  if ctor is Some(c) {
-    for cap in self.bound() {
-      if capability_type(cap)
-        is Some(@symbols.BlockType::InterfaceType(other, _)) &&
-        other == c &&
-        !out.contains(cap) {
-        out.push(cap)
-      }
+  // An effect is an interface; a capability for a function type is never bound
+  // by a frame, so there is nothing to look for in that case.
+  guard tpe is @symbols.BlockType::InterfaceType(ctor, _) else { return out }
+  for cap in self.bound() {
+    if capability_type(cap) is Some(@symbols.BlockType::InterfaceType(other, _)) &&
+      other == ctor {
+      @util.push_unique(out, cap)
     }
   }
   out
@@ -232,37 +227,27 @@ fn CapScope::relevant_in_scope_for(
   self : CapScope,
   tpe : BlockType,
 ) -> Array[BlockType] {
-  let ctor = match tpe {
-    @symbols.BlockType::InterfaceType(c, _) => Some(c)
-    @symbols.BlockType::FunctionType(_, _, _, _, _, _) => None
-  }
   let out : Array[BlockType] = []
-  if ctor is Some(c) {
-    let mut scope = self
-    while !scope.is_global() {
-      match scope {
-        BindDeclared(caps, _, parent)
-        | BindSome(caps, _, parent)
-        | BindAll(caps, _, parent) => {
-          for cap in caps {
-            if cap_type(cap)
-              is Some(@symbols.BlockType::InterfaceType(other, _) as tpe) &&
-              other == c {
-              out.push(tpe)
-            }
+  guard tpe is @symbols.BlockType::InterfaceType(ctor, _) else { return out }
+  let mut scope = self
+  while true {
+    match scope {
+      GlobalCap => break
+      BindDeclared(caps, _, parent)
+      | BindSome(caps, _, parent)
+      | BindAll(caps, _, parent) => {
+        for cap in caps {
+          if capability_type(cap)
+            is Some(@symbols.BlockType::InterfaceType(other, _) as found) &&
+            other == ctor {
+            @util.push_unique_by(out, found, same_type)
           }
-          scope = parent
         }
-        GlobalCap => scope = GlobalCap
+        scope = parent
       }
     }
   }
   out
-}
-
-///|
-fn CapScope::is_global(self : CapScope) -> Bool {
-  self is GlobalCap
 }
 
 ///|
@@ -273,9 +258,4 @@ pub fn capability_type(cap : Sym) -> BlockType? {
     @symbols.Sym::ExternResource(r) => Some(r.tpe)
     _ => cap.annotated_type()
   }
-}
-
-///|
-fn cap_type(cap : Sym) -> BlockType? {
-  capability_type(cap)
 }

@@ -1904,9 +1904,7 @@ fn mono_propagate(
     let dependencies : Array[Sym] = []
     for tpe in variant {
       for dependency in mono_dependencies_value(tpe) {
-        if !dependencies.any(d => d.uid() == dependency.uid()) {
-          dependencies.push(dependency)
-        }
+        @util.push_unique(dependencies, dependency)
       }
     }
     // all combinations of the alternatives of those dependencies

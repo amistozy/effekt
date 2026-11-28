@@ -17,8 +17,6 @@ pub fn effekt_field(String) -> Expr
 
 pub fn escape(String) -> String
 
-pub fn fresh_sym(String) -> @symbols.Sym
-
 pub fn js_const(@symbols.JSName, Expr) -> Stmt
 
 pub fn js_string(String) -> Expr

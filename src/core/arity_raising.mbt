@@ -107,18 +107,6 @@ fn is_under_container(
   }
 }
 
-///|
-/// The elements of `xs` without duplicates, keeping the first occurrence.
-fn dedup_types(xs : Array[ValueType]) -> Array[ValueType] {
-  let out : Array[ValueType] = []
-  for x in xs {
-    if !out.contains(x) {
-      out.push(x)
-    }
-  }
-  out
-}
-
 // ---------------------------------------------------------------------------
 // The analysis
 // ---------------------------------------------------------------------------
@@ -1672,7 +1660,7 @@ pub fn arity_raising(module : ModuleDecl) -> ModuleDecl raise EffektError {
       }
     }
   }
-  let frozen = dedup_types(frozen)
+  let frozen = @util.dedup(frozen)
   let opaque : Array[ValueType] = []
   for site in analysis.call_sites {
     let componentwise = componentwise_element(
@@ -1713,7 +1701,7 @@ pub fn arity_raising(module : ModuleDecl) -> ModuleDecl raise EffektError {
         }
       }
     }
-    dependencies.set(id.uid(), @symbols.dedup_syms(depends))
+    dependencies.set(id.uid(), @util.dedup(depends))
   }
   let excluded : Array[Sym] = []
   for tpe in opaque {

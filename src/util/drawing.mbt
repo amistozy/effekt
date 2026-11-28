@@ -42,7 +42,7 @@ priv enum Lead {
 ///|
 fn Lead::text(self : Lead) -> String {
   match self {
-    Bullet(kind) => if kind is Some(k) { "* " + k.word() } else { "* " }
+    Bullet(kind) => if kind is Some(k) { "* \{k.word()}" } else { "* " }
     Hang => "  "
   }
 }
@@ -214,7 +214,7 @@ fn Drawing::excerpt_line(
 ) -> Unit {
   self.code(excerpt.span, excerpt.code)
   let marker = if claim is Some(text) {
-    excerpt.marker + " " + text
+    "\{excerpt.marker} \{text}"
   } else {
     excerpt.marker
   }
@@ -412,7 +412,7 @@ fn render_lines(
         }
         let location = if labelled {
           let place = place_text(span)
-          "   " + place[:place.length() - 1].to_owned()
+          "   \{place[:place.length() - 1]}"
         } else {
           ""
         }

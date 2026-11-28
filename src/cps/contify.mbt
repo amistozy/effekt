@@ -56,9 +56,7 @@ fn cont_equal(a : Cont, b : Cont) -> Bool {
 fn Occurrences::combine(self : Occurrences, other : Occurrences) -> Occurrences {
   let returns_to = self.returns_to.copy()
   for k in other.returns_to {
-    if !returns_to.any(x => cont_equal(x, k)) {
-      returns_to.push(k)
-    }
+    @util.push_unique_by(returns_to, k, cont_equal)
   }
   { returns_to, used_as_value: self.used_as_value || other.used_as_value, }
 }

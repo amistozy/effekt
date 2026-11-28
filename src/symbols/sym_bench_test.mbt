@@ -66,10 +66,10 @@ test "bench Sym::name x8" (it : @bench.T) {
 }
 
 ///|
-test "bench dedup_syms 16 with duplicates" (it : @bench.T) {
+test "bench dedup 16 with duplicates" (it : @bench.T) {
   let syms = sym_bench_sample()
   let doubled = syms + syms
-  it.bench(() => it.keep(@symbols.dedup_syms(doubled).length()))
+  it.bench(() => it.keep(@util.dedup(doubled).length()))
 }
 
 ///|

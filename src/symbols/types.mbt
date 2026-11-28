@@ -84,7 +84,7 @@ pub fn Effects::size(self : Effects) -> Int32 {
 
 ///|
 pub fn Effects::to_list(self : Effects) -> Array[BlockType] {
-  dedup_blocks(self.effects)
+  @util.dedup_by(self.effects, same_type)
 }
 
 ///|
@@ -109,18 +109,7 @@ pub fn Effects::exists(self : Effects, p : (BlockType) -> Bool) -> Bool {
 
 ///|
 pub fn Effects::distinct(self : Effects) -> Effects {
-  { effects: dedup_blocks(self.effects), }
-}
-
-///|
-pub fn dedup_blocks(xs : ArrayView[BlockType]) -> Array[BlockType] {
-  let out : Array[BlockType] = []
-  for x in xs {
-    if !out.any(y => same_type(x, y)) {
-      out.push(x)
-    }
-  }
-  out
+  { effects: @util.dedup_by(self.effects, same_type), }
 }
 
 // ---------------------------------------------------------------------------

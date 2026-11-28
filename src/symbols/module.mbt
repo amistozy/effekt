@@ -48,18 +48,15 @@ pub fn Module::Module(path : String, source : Span) -> Module {
 
 ///|
 /// A topological ordering of all transitive dependencies: the order in which
-/// modules need to be compiled.
+/// modules need to be compiled. Modules are compared by `uid`, so a path that
+/// is included twice is one module.
 pub fn Module::dependencies(self : Module) -> Array[Module] {
   let out : Array[Module] = []
   for inc in self.includes {
     for dep in inc.dependencies() {
-      if !out.any(m => m.uid == dep.uid) {
-        out.push(dep)
-      }
+      @util.push_unique_by(out, dep, (a, b) => a.uid == b.uid)
     }
-    if !out.any(m => m.uid == inc.uid) {
-      out.push(inc)
-    }
+    @util.push_unique_by(out, inc, (a, b) => a.uid == b.uid)
   }
   out
 }
