@@ -774,7 +774,12 @@ fn Typer::capability_for(
     if fits.length() == 1 {
       // Committing is what solves the type arguments of the effect.
       self.unify_capability_interface(target, fits[0])
-      self.assert_concrete_effect(self.st.u.prune_block(target), span)
+      // The effect that is *performed* is the capability's type, which is what
+      // the caller records; it has to be concrete, the request may still have
+      // unknowns the capability solved (`pos/issue1211a`).
+      if capability_type(fits[0]) is Some(t) {
+        self.assert_concrete_effect(self.st.u.prune_block(t), span)
+      }
       return fits[0]
     }
     if fits.length() > 1 {
@@ -2187,6 +2192,17 @@ fn Typer::check_expr_kind(
         subst.substitute_block(applied_interface(operation)),
       )
       let capability = self.capability_for(effect, e.span)
+      // What the call *performs* is the effect of the capability that handles
+      // it, which is more specific than the requested type: `do sayHello(box
+      // {})` requests `Greet[() => Unit at ?C]` and the handler in scope
+      // provides `Greet[() => Unit at {}]`. Recording the request would leave a
+      // capture variable the handler can never match, and the effect would look
+      // unhandled (`pos/issue1211a`); upstream records the capability
+      // (`InferredEffects`).
+      let performed = match capability_type(capability) {
+        Some(t) => self.st.u.prune_block(t)
+        None => effect
+      }
       self.st.ann = {
         ..self.st.ann,
         cap_receiver: self.st.ann.cap_receiver.insert(e.uid, capability),
@@ -2194,7 +2210,7 @@ fn Typer::check_expr_kind(
       self.using_capture(
         @symbols.Captures::CaptureSetOf([capture_of_capability(capability)]),
       )
-      TyRes(res.tpe, eff_union(res.effs, Effects([effect])))
+      TyRes(res.tpe, eff_union(res.effs, Effects([performed])))
     }
     @source.TermKind::Call(target, targs, vargs, bargs) => {
       let resolved_targs = targs.map(t => self.resolve_value_type(t))
