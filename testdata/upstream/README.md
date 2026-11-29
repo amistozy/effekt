@@ -38,33 +38,24 @@ The expected diagnostics of a negative test come either from its `.check` file
 (`[error] <path>:<line>:<col>: <message>` lines) or, when there is none, from
 the `// ERROR <text>` / `// WARN <text>` comments in the source — exactly the
 two sources upstream's `EffektTests.scala` uses. The port matches severity, line
-and wording, and `scripts/upstream.ps1 -Strict` compares the whole rendered
-diagnostics of every negative test with its `.check` file: all 255 compared are
-identical to upstream's recording. Four of the tests without a `.check` file
-match in severity and line but word the message differently
-(`neg/parsing/bin_op_negative_number{,_call,_spaced}`, where a `-` in front of a
-number is expected to be reported with the parser's own help, and
-`neg/issue1399`).
+and wording of all 261 negative tests, and `scripts/upstream.ps1 -Strict`
+compares the whole rendered diagnostic with upstream's recording wherever there
+is a `.check` file (214 of them): all are identical. Four of the 47 tests that
+only carry `// ERROR` comments match in severity and line but word the message
+differently (`neg/parsing/bin_op_negative_number{,_call,_spaced}`, where a `-` in
+front of a number is expected to be reported with the parser's own help, and
+`neg/issue1399`); the rest are identical too.
 
 Run them with `powershell -File scripts/upstream.ps1` (add `-Filter <substring>`
 to run a subset). The script keeps a baseline that can only grow, apart from a
 re-sync, which re-bases it.
 
-## Tests upstream passes that this port does not
+## What does not pass
 
 At the synced revision the corpus is 468 of 469 positive tests, 91 of 91
-benchmarks, 10 of 10 case studies, 7 of 7 without optimizations and 259 of 261
-negative tests. What does not pass:
-
-- **Ambiguous captures of block parameters** (upstream `#1616`): an effect whose
-  type argument is a block type, and the captures of that block, are not
-  modelled. The two tests, `neg/namer/capture_ambiguous_block_parameters` and
-  `neg/namer/capture_ambiguous_effects`, are *accepted* rather than rejected:
-  upstream keeps a block type's captures with the block type instead of in a
-  separate list (#1616, not ported) and reports the ambiguity there.
-
-`stdlib/network/contract` compiles but prints a different message: node's
-`ECONNREFUSED` wording differs on this platform.
+benchmarks, 10 of 10 case studies, 7 of 7 without optimizations and 261 of 261
+negative tests. `stdlib/network/contract` compiles but prints a different
+message: node's `ECONNREFUSED` wording differs on this platform.
 
 Beyond the directories, `scripts/upstream.ps1` also runs upstream's
 `withoutOptimizations` list (`JavaScriptTests.scala`, seven programs:

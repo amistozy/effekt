@@ -15,20 +15,20 @@ files. The whole language compiles, not a subset.
 | Gate | Result |
 |---|---|
 | `moon check --target js -d` | type checks, warnings as errors |
-| `moon test --target js` | 263 unit tests |
+| `moon test --target js` | 289 unit tests |
 | `scripts/e2e.ps1` | 27 end-to-end checks |
 | `scripts/stdlib.ps1` | 49 of 49 standard library modules compile |
-| `scripts/upstream.ps1 -Strict` | 441 of 441 programs match, 91 of 91 benchmarks run and match, 10 of 10 case studies run and match, 7 of 7 programs also pass without optimizations, 243 of 243 rejections match, 240 of 240 diagnostics verbatim |
+| `scripts/upstream.ps1 -Strict` | 468 of 469 programs match, 91 of 91 benchmarks run and match, 10 of 10 case studies run and match, 7 of 7 programs also pass without optimizations, 261 of 261 rejections match, all 214 recorded diagnostics verbatim |
 
 Every gate is green on every commit, against the baselines `upstream.ps1` keeps;
 they may only grow, apart from a re-sync that moves the corpus. The corpus,
-copied verbatim from upstream at commit `3249937a0` (315 `pos`, 131 `stdlib`, 93
-`benchmarks`, 10 literate `casestudies`, 243 `neg`), is the real measure: a
+copied verbatim from upstream at commit `04c0b368a` (341 `pos`, 133 `stdlib`, 93
+`benchmarks`, 10 literate `casestudies`, 261 `neg`), is the real measure: a
 positive program is compiled, run, and its stdout together with our diagnostics
 is compared against upstream's `.check` file, and a `neg` program has to fail
 with the expected severity, on the expected line, with upstream's message —
 `-Strict` compares the whole rendered diagnostics verbatim, as upstream's
-`assertNoDiff` does. 785 of the 792 programs are compared; the seven skipped
+`assertNoDiff` does. 838 of the 845 programs are compared; the seven skipped
 here write to `/dev/stdout`, spawn POSIX tools or check a POSIX errno Windows
 lacks, overflow the stack (upstream ignores that benchmark for JavaScript), or
 import a module that upstream itself does not ship.
@@ -36,15 +36,20 @@ import a module that upstream itself does not ship.
 Every program of the corpus compiles and runs, and every rejection is a rejection
 of the expected severity on the expected line. The diagnostics are rendered the
 way upstream's `Drawing`/`ColoredMessaging` renders them — header, source excerpt
-with carets, then the nested paragraphs behind a `|` gutter — so all 240 recorded
-`.check` files of rejected programs match character for character. Two
-behaviours had to be mirrored to get there: the join of an `if`/`match` aborts
-for concrete incompatible arms but only constrains a unification variable (so
-one file reports a single extra message and another keeps checking later
-definitions), and a failed nested call is never reported as a shared cause of
-several overload candidates — upstream compares diagnostics as values, and their
-instantiated types differ per candidate. `stdlib.ps1` and `upstream.ps1` run the
-compiler once per module, so they take minutes: run them at milestones.
+with carets, then the nested paragraphs behind a `|` gutter — so all 214 recorded
+`.check` files of rejected programs match character for character. One program
+still prints a different message: `stdlib/network/contract` reports node's
+`ECONNREFUSED` wording instead of the JVM's. Four of the 47 rejections that only
+carry `// ERROR` comments match in severity, line and text but word the message
+differently (listed in `testdata/upstream/README.md`).
+
+Getting there needed two behaviours that are easy to miss: the join of an
+`if`/`match` aborts for concrete incompatible arms but only constrains a
+unification variable, and a failed nested call is never reported as a shared
+cause of several overload candidates — upstream compares diagnostics as values,
+and their instantiated types differ per candidate. `stdlib.ps1` and
+`upstream.ps1` run the compiler once per module, so they take minutes: run them
+at milestones.
 
 ## Quick start
 

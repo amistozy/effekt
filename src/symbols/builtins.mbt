@@ -383,8 +383,13 @@ fn builtin_types() -> Map[String, Sym] {
 }
 
 ///|
-fn builtin_captures() -> Map[String, Sym] {
-  { "io": io_capture(), "async": async_capture(), "global": global_capture() }
+/// The capture parameters that are visible in every module, one per capability.
+fn builtin_captures() -> Array[(String, Sym)] {
+  [
+    ("io", io_capture()),
+    ("async", async_capture()),
+    ("global", global_capture()),
+  ]
 }
 
 ///|
@@ -396,7 +401,10 @@ fn builtin_captures() -> Map[String, Sym] {
 /// library's `ref` module does exactly that).
 pub fn root_bindings() -> Bindings {
   let types = builtin_types()
-  let captures = builtin_captures()
+  let captures : Map[String, Array[Sym]] = Map([])
+  for entry in builtin_captures() {
+    captures.set(entry.0, [entry.1])
+  }
   let inner : Bindings = {
     terms: Map([]),
     types,
@@ -412,7 +420,9 @@ pub fn root_bindings() -> Bindings {
 /// `Ref`, which only exists once the program is lowered.
 fn core_builtins() -> Map[String, Sym] {
   let out = builtin_types()
-  out.merge_in_place(builtin_captures())
+  for entry in builtin_captures() {
+    out.set(entry.0, entry.1)
+  }
   out.set("Ref", state_interface)
   out
 }

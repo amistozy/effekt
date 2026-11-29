@@ -346,8 +346,10 @@ fn merge_bindings(target : Bindings, source : Bindings) -> Unit {
   for name, tpe in types {
     target.set_type(name, tpe)
   }
-  for name, capt in captures {
-    target.set_capture(name, capt)
+  for name, capts in captures {
+    for capt in capts {
+      target.add_capture(name, capt)
+    }
   }
   for name, child in namespaces {
     merge_bindings(target.namespace(name), child)
@@ -451,20 +453,24 @@ fn Namer::lookup_type(
 }
 
 ///|
+/// The capture parameters `name` denotes, in the nearest scope that binds the
+/// name (upstream `Scoping.lookupCapture`). A scope can hold several — the two
+/// block parameters of one function type are both called `s` — and then the name
+/// does not denote one of them (see `resolve_capture_id`).
 fn Namer::lookup_capture(
   self : Namer,
   path : Array[String],
   name : String,
-) -> Sym? raise EffektError {
+) -> Array[Sym]? raise EffektError {
   for p in self.lookup_paths(path) {
-    if self.scoping.lookup_capture(p, name) is Some(sym) {
-      return Some(sym)
+    if self.scoping.lookup_capture(p, name) is Some(capts) {
+      return Some(capts)
     }
     let imported = in_bindings(self.imports, p, bindings => {
       bindings.captures.get(name)
     })
-    if imported is Some(sym) {
-      return Some(sym)
+    if imported is Some(capts) {
+      return Some(capts)
     }
   }
   None
@@ -1931,7 +1937,15 @@ fn Namer::resolve_type_ref(
 
 ///|
 fn Namer::resolve_capture_id(self : Namer, id : IdRef) -> Sym raise EffektError {
-  if self.lookup_capture(id.path, id.name) is Some(sym) {
+  if self.lookup_capture(id.path, id.name) is Some(capts) {
+    if capts.length() > 1 {
+      // Upstream reports this inside `Scoping.lookupCapture`, at the reference.
+      self.context.abort(
+        id.span,
+        "Ambiguous reference to capture \{id_text(id)}",
+      )
+    }
+    let sym = capts[0]
     self.context.assign_symbol(id.uid, sym)
     sym
   } else {

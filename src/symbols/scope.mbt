@@ -11,7 +11,11 @@
 pub(all) struct Bindings {
   terms : Map[String, Array[Sym]]
   types : Map[String, Sym]
-  captures : Map[String, Sym]
+  /// The capture parameters bound in this scope. Like the terms, a scope holds a
+  /// *set* per name (upstream `Bindings.captures` is a `Map[String, Set[Capture]]`):
+  /// two block parameters of one function type are both named `s`, and a capture
+  /// set that mentions `s` is then ambiguous instead of silently picking one.
+  captures : Map[String, Array[Sym]]
   namespaces : Map[String, Bindings]
 }
 
@@ -31,8 +35,10 @@ pub fn Bindings::import_all(self : Bindings, other : Bindings) -> Unit {
   for name, tpe in other.types {
     self.types.set(name, tpe)
   }
-  for name, capt in other.captures {
-    self.captures.set(name, capt)
+  for name, other_capts in other.captures {
+    let existing = self.captures.get(name).unwrap_or([]).copy()
+    @util.push_all_unique(existing, other_capts)
+    self.captures.set(name, existing)
   }
   for name, other_ns in other.namespaces {
     let child = self.namespace(name)
@@ -57,12 +63,17 @@ pub fn Bindings::set_type(self : Bindings, name : String, sym : Sym) -> Unit {
 }
 
 ///|
-pub fn Bindings::set_capture(
+/// Binds `capt` under `name`. Like `add_term`, a scope is a *set* here: binding
+/// the same capture parameter twice is a no-op, two different ones make the name
+/// ambiguous (see `Scoping.lookup_capture`).
+pub fn Bindings::add_capture(
   self : Bindings,
   name : String,
   capt : Sym,
 ) -> Unit {
-  self.captures.set(name, capt)
+  let existing = self.captures.get(name).unwrap_or([]).copy()
+  @util.push_unique(existing, capt)
+  self.captures.set(name, existing)
 }
 
 ///|
@@ -298,11 +309,14 @@ pub fn Scoping::lookup_type_option(
 }
 
 ///|
+/// The capture parameters bound to `name` in the innermost scope of the chain
+/// that has any (upstream `Scoping.lookupCapture`): the caller reports the name
+/// as ambiguous when there is more than one.
 pub fn Scoping::lookup_capture(
   self : Scoping,
   path : ArrayView[String],
   name : String,
-) -> Sym? raise EffektError {
+) -> Array[Sym]? raise EffektError {
   first(path, self.scope, b => b.captures.get(name))
 }
 
@@ -724,7 +738,7 @@ pub fn Scoping::define_capture(
   name : String,
   sym : Sym,
 ) -> Unit {
-  self.scope.bindings().set_capture(name, sym)
+  self.scope.bindings().add_capture(name, sym)
 }
 
 ///|

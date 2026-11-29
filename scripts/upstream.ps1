@@ -46,14 +46,13 @@ $jobs = 6
 # that this port does not"), together with the upstream feature each one needs.
 $positiveBaseline = 468
 # Severity and line of every negative test match, as `EffektTests.scala` checks
-# them for the tests that only carry `// ERROR` comments — 259 of the 261 do (the
-# two `capture_ambiguous_*` ones are accepted instead of rejected, see
-# `testdata/upstream/README.md`); four more match with different wording
-# (`-ShowWording` lists them). `-Strict` additionally compares the whole rendered
-# diagnostic of the tests that carry a `.check` file; the baseline counts the ones
-# whose full text is identical to upstream's.
-$negativeBaseline = 259
-$negativeStrictBaseline = 255
+# them for the tests that only carry `// ERROR` comments; all 261 do, and four of
+# them word the message differently (`-ShowWording` lists those). `-Strict`
+# additionally compares the whole rendered diagnostic with upstream's recording
+# wherever there is a `.check` file; the baseline counts the tests that match, all
+# of whose renderings are identical to upstream's.
+$negativeBaseline = 261
+$negativeStrictBaseline = 257
 # `examples/benchmarks` is the third positive suite upstream runs on the JS
 # backend. Every benchmark runs in *test mode* (no command-line argument, see
 # `benchmarks/runner.effekt`): it computes a small result and prints it, which

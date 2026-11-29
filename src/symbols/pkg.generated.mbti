@@ -118,15 +118,15 @@ pub fn visible_terms(Scope, Bindings, ArrayView[String]) -> Array[Array[(String,
 pub(all) struct Bindings {
   terms : Map[String, Array[Sym]]
   types : Map[String, Sym]
-  captures : Map[String, Sym]
+  captures : Map[String, Array[Sym]]
   namespaces : Map[String, Bindings]
 }
+pub fn Bindings::add_capture(Self, String, Sym) -> Unit
 pub fn Bindings::add_term(Self, String, Sym) -> Unit
 pub fn Bindings::empty() -> Self
 pub fn Bindings::get_namespace(Self, String) -> Self?
 pub fn Bindings::import_all(Self, Self) -> Unit
 pub fn Bindings::namespace(Self, String) -> Self
-pub fn Bindings::set_capture(Self, String, Sym) -> Unit
 pub fn Bindings::set_type(Self, String, Sym) -> Unit
 
 pub(all) struct BlockParamSym {
@@ -390,7 +390,7 @@ pub fn Scoping::define_type(Self, String, Sym) -> Unit
 pub fn Scoping::exports(Self) -> Bindings
 pub fn Scoping::import_all(Self, Bindings) -> Unit
 pub fn Scoping::import_as(Self, Bindings, ArrayView[String]) -> Unit
-pub fn Scoping::lookup_capture(Self, ArrayView[String], String) -> Sym? raise @util.EffektError
+pub fn Scoping::lookup_capture(Self, ArrayView[String], String) -> Array[Sym]? raise @util.EffektError
 pub fn Scoping::lookup_first_block_param(Self, ArrayView[String], String) -> Array[Sym] raise @util.EffektError
 pub fn Scoping::lookup_first_term_option(Self, ArrayView[String], String) -> Sym? raise @util.EffektError
 pub fn Scoping::lookup_function(Self, ArrayView[String], String) -> Array[Array[Sym]]
