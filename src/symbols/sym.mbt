@@ -11,8 +11,9 @@
 /// The fields are abstract because `uid` is the identity the whole type checker
 /// keys its tables by, and only two constructors may choose it: [[SymBase::make]]
 /// takes a fresh one from the counter, and [[SymBase::for_node]] reuses the `uid`
-/// of the tree node the symbol stands for. A record literal elsewhere — the namer
-/// spelled one out, and so did three tests — can hand out any number at all.
+/// of the tree node the symbol stands for. Every other base is built from one of
+/// them (`base` adds the missing `def_id`, `anon_base` a local name), so that no
+/// symbol can be handed an id that never came from the counter.
 struct SymBase {
   uid : Int32
   name : Name
@@ -63,12 +64,7 @@ fn base(name : Name, decl : Span) -> SymBase {
 
 ///|
 fn anon_base(name : String) -> SymBase {
-  {
-    uid: fresh_uid(),
-    name: Name::local(name),
-    decl: Span::missing(),
-    def_id: Span::missing(),
-  }
+  base(Name::local(name), Span::missing())
 }
 
 // ---------------------------------------------------------------------------
@@ -703,28 +699,12 @@ pub fn Sym::resource(name : Name) -> Sym {
 
 ///|
 pub fn Sym::error_value_type(decl : Span) -> Sym {
-  ErrorValueType({
-    base: {
-      uid: fresh_uid(),
-      name: Name::anon(),
-      decl,
-      def_id: Span::missing(),
-    },
-    tparams: [],
-  })
+  ErrorValueType({ base: base(Name::anon(), decl), tparams: [], })
 }
 
 ///|
 pub fn Sym::error_block_type(decl : Span) -> Sym {
-  ErrorBlockType({
-    base: {
-      uid: fresh_uid(),
-      name: Name::anon(),
-      decl,
-      def_id: Span::missing(),
-    },
-    tparams: [],
-  })
+  ErrorBlockType({ base: base(Name::anon(), decl), tparams: [], })
 }
 
 ///|
@@ -904,6 +884,21 @@ pub fn Sym::annotated_type(self : Sym) -> BlockType? {
     ])
   })
   Some(FunctionType(c.tparams, bcapt + capt, vps, bps, ret, distinct))
+}
+
+///|
+/// The type a *value* symbol was declared with: a parameter's or a binder's
+/// annotation, which the namer resolved and attached to the symbol itself. `None`
+/// when the symbol carries none — the type may still be known, but only to the
+/// module that inferred it (see the type checker's `lookup_first_value`).
+pub fn Sym::annotated_value_type(self : Sym) -> ValueType? {
+  match self {
+    ValueParam(p) => p.tpe
+    ValBinder(v) => v.tpe
+    RegBinder(r) => r.tpe
+    VarBinder(v) => v.tpe
+    _ => None
+  }
 }
 
 // ---------------------------------------------------------------------------

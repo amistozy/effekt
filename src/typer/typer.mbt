@@ -448,14 +448,13 @@ pub fn Typer::bind_capture(self : Typer, s : Sym, c : Captures) -> Unit {
 }
 
 ///|
+/// The type a value symbol was declared with, with the typer's rule for a hole
+/// on top: nothing is known about a hole's value, so it is typed `Nothing`.
 fn symbol_value_type(s : Sym) -> ValueType? {
-  match s {
-    @symbols.Sym::ValueParam(p) => p.tpe
-    @symbols.Sym::ValBinder(v) => v.tpe
-    @symbols.Sym::RegBinder(r) => r.tpe
-    @symbols.Sym::VarBinder(v) => v.tpe
-    @symbols.Sym::Hole(_) => Some(t_bottom())
-    _ => None
+  if s is @symbols.Sym::Hole(_) {
+    Some(t_bottom())
+  } else {
+    s.annotated_value_type()
   }
 }
 
@@ -481,6 +480,28 @@ fn Typer::lookup_first_value(self : Typer, s : Sym) -> ValueType? {
     Some(t)
   } else {
     self.ctx.value_type_of(s.uid())
+  }
+}
+
+///|
+/// Binds the parameter types of a definition in the local scope, from what the
+/// namer resolved onto the symbols: the value parameters through
+/// `lookup_first_value` (which also sees the annotations of the module that
+/// declared them), the block parameters through `symbol_block_type` (a block
+/// parameter carries its type on the symbol and nowhere else).
+fn Typer::bind_annotated_params(
+  self : Typer,
+  view : @symbols.CallableView,
+) -> Unit {
+  for vp in view.vparams {
+    if self.lookup_first_value(vp) is Some(t) {
+      self.bind_value(vp, t)
+    }
+  }
+  for bp in view.bparams {
+    if symbol_block_type(bp) is Some(t) {
+      self.bind_block(bp, t)
+    }
   }
 }
 
@@ -1385,8 +1406,7 @@ fn Typer::check_module(
 ) -> Unit raise EffektError {
   // The `main` functions of the module, for the explanation a definition's
   // capabilities give (upstream `Context.isMain`, which looks up `findMain`).
-  self.main_syms = []
-  collect_mains(self.ctx, module.defs, self.main_syms)
+  self.main_syms = self.ctx.find_mains(module.defs)
   // (1) pre-check: store the annotated types of all definitions, so that
   // mutually recursive and forward references work.
   for d in module.defs {
@@ -1481,32 +1501,6 @@ fn Typer::commit(self : Typer) -> Unit {
 }
 
 ///|
-/// The top-level `main` functions of a module, including the ones inside
-/// namespaces.
-///
-/// Upstream `Context.findMain` walks the exported bindings: the terms of the
-/// module itself first, then its namespaces — the order shows up in the
-/// "Multiple main functions defined" message.
-fn collect_mains(
-  ctx : Context,
-  defs : ArrayView[Def],
-  out : Array[Sym],
-) -> Unit {
-  for d in defs {
-    if d.kind is @source.DefKind::FunDef(id, _, _, _, _, _, _) &&
-      id.name == "main" &&
-      ctx.symbol_of(id.uid) is Some(sym) {
-      out.push(sym)
-    }
-  }
-  for d in defs {
-    if d.kind is @source.DefKind::NamespaceDef(_, inner) {
-      collect_mains(ctx, inner, out)
-    }
-  }
-}
-
-///|
 /// Checks the module's `main` functions (upstream `Typer.checkMain`): there is
 /// at most one, and it takes no arguments, performs no effects and returns
 /// `Unit`. This runs for every module; whether one *exists* is checked by the
@@ -1515,8 +1509,7 @@ pub fn Typer::check_main(
   self : Typer,
   module : ModuleDecl,
 ) -> Unit raise EffektError {
-  let mains : Array[Sym] = []
-  collect_mains(self.ctx, module.defs, mains)
+  let mains = self.ctx.find_mains(module.defs)
   if mains.length() > 1 {
     // Upstream interpolates the symbols' names, which for a module-level `main`
     // are qualified (`multiple_main::main`, `multiple_main::nested::main`).
@@ -1718,16 +1711,7 @@ fn Typer::synth_def(self : Typer, d : Def) -> TyRes[Unit] raise EffektError {
       let (unhandled, result) = self.with_unification_scope(capt_vars, () => {
         let view = sym.as_callable()
         if view is Some(v) {
-          for vp in v.vparams {
-            if self.lookup_first_value(vp) is Some(t) {
-              self.bind_value(vp, t)
-            }
-          }
-          for bp in v.bparams {
-            if symbol_block_type(bp) is Some(t) {
-              self.bind_block(bp, t)
-            }
-          }
+          self.bind_annotated_params(v)
           let inferred = @symbols.Captures::CaptVar(
             self.fresh_capt_var("function"),
           )
@@ -1942,16 +1926,7 @@ fn Typer::synth_def(self : Typer, d : Def) -> TyRes[Unit] raise EffektError {
       let view = sym.as_callable()
       self.with_unification_scope([], () => {
         if view is Some(v) {
-          for vp in v.vparams {
-            if self.lookup_first_value(vp) is Some(t) {
-              self.bind_value(vp, t)
-            }
-          }
-          for bp in v.bparams {
-            if symbol_block_type(bp) is Some(t) {
-              self.bind_block(bp, t)
-            }
-          }
+          self.bind_annotated_params(v)
         }
         let function_capture = self.lookup_capture(sym)
         let inferred = @symbols.Captures::CaptVar(self.fresh_capt_var("extern"))

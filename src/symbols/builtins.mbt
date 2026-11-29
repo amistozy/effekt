@@ -8,29 +8,44 @@ fn builtin_name(s : String) -> Name {
 }
 
 ///|
+/// The base of every builtin: it has no declaration to point at (a builtin is
+/// not written anywhere) and takes a fresh `uid` (`SymBase::make`).
+fn builtin_base(name : Name) -> SymBase {
+  base(name, Span::missing())
+}
+
+///|
 fn builtin_extern_type(s : String) -> Sym {
-  ExternType({
-    base: {
-      uid: fresh_uid(),
-      name: builtin_name(s),
-      decl: Span::missing(),
-      def_id: Span::missing(),
-    },
-    tparams: [],
-  })
+  ExternType({ base: builtin_base(builtin_name(s)), tparams: [], })
 }
 
 ///|
 fn builtin_data_type(s : String) -> Sym {
   DataType({
-    base: {
-      uid: fresh_uid(),
-      name: builtin_name(s),
-      decl: Span::missing(),
-      def_id: Span::missing(),
-    },
+    base: builtin_base(builtin_name(s)),
     tparams: [],
     constructors: [],
+  })
+}
+
+///|
+/// A builtin interface without operations of its own.
+fn builtin_interface(name : String) -> Sym {
+  Interface({
+    base: builtin_base(Name::local(name)),
+    tparams: [],
+    operations: [],
+  })
+}
+
+///|
+/// A builtin capability: the resource of an interface, captured by the capture
+/// parameter of the same name.
+fn builtin_capability(name : String, iface : Sym) -> Sym {
+  ExternResource({
+    base: builtin_base(Name::local(name)),
+    tpe: InterfaceType(iface, []),
+    capture: Sym::resource(Name::local(name)),
   })
 }
 
@@ -62,88 +77,25 @@ let top_symbol : Sym = builtin_data_type("Any")
 let bottom_symbol : Sym = builtin_data_type("Nothing")
 
 ///|
-let io_symbol : Sym = Interface({
-  base: {
-    uid: fresh_uid(),
-    name: Name::local("IO"),
-    decl: Span::missing(),
-    def_id: Span::missing(),
-  },
-  tparams: [],
-  operations: [],
-})
+let io_symbol : Sym = builtin_interface("IO")
 
 ///|
-let async_symbol : Sym = Interface({
-  base: {
-    uid: fresh_uid(),
-    name: Name::local("Async"),
-    decl: Span::missing(),
-    def_id: Span::missing(),
-  },
-  tparams: [],
-  operations: [],
-})
+let async_symbol : Sym = builtin_interface("Async")
 
 ///|
-let global_symbol : Sym = Interface({
-  base: {
-    uid: fresh_uid(),
-    name: Name::local("Global"),
-    decl: Span::missing(),
-    def_id: Span::missing(),
-  },
-  tparams: [],
-  operations: [],
-})
+let global_symbol : Sym = builtin_interface("Global")
 
 ///|
-let region_symbol : Sym = Interface({
-  base: {
-    uid: fresh_uid(),
-    name: Name::local("Region"),
-    decl: Span::missing(),
-    def_id: Span::missing(),
-  },
-  tparams: [],
-  operations: [],
-})
+let region_symbol : Sym = builtin_interface("Region")
 
 ///|
-let io_capability : Sym = ExternResource({
-  base: {
-    uid: fresh_uid(),
-    name: Name::local("io"),
-    decl: Span::missing(),
-    def_id: Span::missing(),
-  },
-  tpe: InterfaceType(io_symbol, []),
-  capture: Sym::resource(Name::local("io")),
-})
+let io_capability : Sym = builtin_capability("io", io_symbol)
 
 ///|
-let async_capability : Sym = ExternResource({
-  base: {
-    uid: fresh_uid(),
-    name: Name::local("async"),
-    decl: Span::missing(),
-    def_id: Span::missing(),
-  },
-  tpe: InterfaceType(async_symbol, []),
-  capture: Sym::resource(Name::local("async")),
-})
+let async_capability : Sym = builtin_capability("async", async_symbol)
 
 ///|
-let global_capability : Sym = ExternResource({
-  base: {
-    uid: fresh_uid(),
-    name: Name::local("global"),
-    decl: Span::missing(),
-    def_id: Span::missing(),
-  },
-  tpe: InterfaceType(global_symbol, []),
-  capture: Sym::resource(Name::local("global")),
-})
+let global_capability : Sym = builtin_capability("global", global_symbol)
 
 ///|
 pub fn t_unit() -> ValueType {
@@ -293,22 +245,12 @@ fn global_capture() -> Sym {
 fn make_state_interface() -> Sym {
   let s = Sym::type_param(Name::local("S"), Span::missing())
   let iface = Interface({
-    base: {
-      uid: fresh_uid(),
-      name: Name::local("Ref"),
-      decl: Span::missing(),
-      def_id: Span::missing(),
-    },
+    base: builtin_base(Name::local("Ref")),
     tparams: [s],
     operations: [],
   })
   let get = Operation({
-    base: {
-      uid: fresh_uid(),
-      name: builtin_name("get"),
-      decl: Span::missing(),
-      def_id: Span::missing(),
-    },
+    base: builtin_base(builtin_name("get")),
     tparams: [s],
     vparams: [],
     bparams: [],
@@ -317,12 +259,7 @@ fn make_state_interface() -> Sym {
     interface: iface,
   })
   let put = Operation({
-    base: {
-      uid: fresh_uid(),
-      name: builtin_name("put"),
-      decl: Span::missing(),
-      def_id: Span::missing(),
-    },
+    base: builtin_base(builtin_name("put")),
     tparams: [s],
     vparams: [
       Sym::value_param(Name::local("s"), Some(ValueTypeRef(s)), Span::missing()),

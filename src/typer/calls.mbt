@@ -531,6 +531,40 @@ fn unique_candidates(candidates : Array[Sym]) -> Array[Sym] {
 }
 
 ///|
+/// Tries the scopes of an overloaded call in order (upstream `resolveOverload`
+/// on each level of the call target's `Bindings`), returning the resolution of
+/// the first scope that has one: a single candidate that type checks wins
+/// unless a candidate whose implicit search was cut off competes with it.
+///
+/// `None` means that no scope resolved; the failures of all of them accumulate
+/// in `all_failures`, which reports them as one diagnostic.
+///
+/// A scope is a *set* of candidates (upstream `Bindings.terms` is a `Set`): the
+/// same symbol can be bound under several paths of the same scope, and
+/// `unique_candidates` folds those back into one.
+fn Typer::try_scopes(
+  self : Typer,
+  id : IdRef,
+  scopes : ArrayView[Array[Sym]],
+  all_failures : Array[FailedCandidate],
+  run : (Sym) -> TyRes[ValueType] raise EffektError,
+) -> TyRes[ValueType]? raise EffektError {
+  for candidates in scopes {
+    let unique = unique_candidates(candidates)
+    let (successes, failures) = self.try_candidates(
+      unique,
+      scopes.length() == 1 && unique.length() == 1,
+      run,
+    )
+    if self.resolve_scope(id, successes, failures) is Some(res) {
+      return Some(res)
+    }
+    all_failures.append(failures)
+  }
+  None
+}
+
+///|
 /// Checks a (potentially overloaded) function call.
 fn Typer::check_overloaded_function_call(
   self : Typer,
@@ -554,23 +588,11 @@ fn Typer::check_overloaded_function_call(
       }
   }
   let all_failures : Array[FailedCandidate] = []
-  for candidates in scopes {
-    // a scope is a *set* of candidates (upstream `Bindings.terms` is a Set):
-    // the same symbol can be bound under several paths of the same scope
-    let unique = unique_candidates(candidates)
-    let (successes, failures) = self.try_candidates(
-      unique,
-      scopes.length() == 1 && unique.length() == 1,
-      candidate => {
-        self.check_call_to_candidate(
-          call, candidate, targs, vargs, bargs, expected,
-        )
-      },
-    )
-    if self.resolve_scope(id, successes, failures) is Some(res) {
-      return res
-    }
-    all_failures.append(failures)
+  let resolved = self.try_scopes(id, scopes, all_failures, candidate => {
+    self.check_call_to_candidate(call, candidate, targs, vargs, bargs, expected)
+  })
+  if resolved is Some(res) {
+    return res
   }
   self.report_overload_failures(call, all_failures, NoExplanation)
 }
@@ -1214,25 +1236,15 @@ fn Typer::check_overloaded_method_call(
   let call = { uid: call_node.uid, span: call_node.span, name: id.name, }
   let block_like = self.is_block_like(receiver)
   let all_failures : Array[FailedCandidate] = []
-  for candidates in scopes {
-    // a scope is a *set* of candidates (upstream `Bindings.terms` is a Set):
-    // the same symbol can be bound under several paths of the same scope
-    let unique = unique_candidates(candidates)
-    let (successes, failures) = self.try_candidates(
-      unique,
-      scopes.length() == 1 && unique.length() == 1,
-      candidate => {
-        self.check_receiver_call_to(
-          call, receiver, block_like, candidate, targs, vargs, bargs, expected,
-        )
-      },
+  // Record what the method call resolved to: the namer resolves the name to
+  // every candidate, and the backend rebuilds the call from this symbol.
+  let resolved = self.try_scopes(id, scopes, all_failures, candidate => {
+    self.check_receiver_call_to(
+      call, receiver, block_like, candidate, targs, vargs, bargs, expected,
     )
-    // Record what the method call resolved to: the namer resolves the name to
-    // every candidate, and the backend rebuilds the call from this symbol.
-    if self.resolve_scope(id, successes, failures) is Some(res) {
-      return res
-    }
-    all_failures.append(failures)
+  })
+  if resolved is Some(res) {
+    return res
   }
   let explain = Explain(() => {
     self.explain_missing_method(call, iscope, id, candidate => {

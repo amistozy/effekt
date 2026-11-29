@@ -439,6 +439,7 @@ pub(all) enum Sym {
   Resource(ResourceSym)
 }
 pub fn Sym::annotated_type(Self) -> BlockType?
+pub fn Sym::annotated_value_type(Self) -> ValueType?
 pub fn Sym::as_callable(Self) -> CallableView?
 pub fn Sym::base(Self) -> SymBase
 pub fn Sym::block_param(Name, BlockType?, Self, Bool, @util.Span) -> Self

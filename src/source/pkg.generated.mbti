@@ -13,6 +13,8 @@ pub fn clear_argument_spans() -> Unit
 
 pub fn explicit_capabilities(ModuleDecl, Context) -> ModuleDecl raise @util.EffektError
 
+pub fn main_name() -> String
+
 pub fn mk_def(@util.Span, Info, DefKind) -> Def
 
 pub fn mk_guard(@util.Span, GuardKind) -> MatchGuard
@@ -143,6 +145,7 @@ pub fn Context::capture_of(Self, Int32) -> @symbols.Captures?
 pub fn Context::effects_of(Self, Int32) -> @symbols.Effects?
 pub fn Context::error(Self, @util.Span, String) -> Unit
 pub fn Context::error_with(Self, @util.Message) -> Unit
+pub fn Context::find_mains(Self, ArrayView[Def]) -> Array[@symbols.Sym]
 pub fn Context::has_errors(Self) -> Bool
 pub fn Context::info(Self, String) -> Unit
 pub fn Context::info_at(Self, @util.Span, String) -> Unit

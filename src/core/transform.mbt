@@ -370,39 +370,16 @@ fn Transformer::sym_of_ref(
 }
 
 ///|
-/// The *core* type of a value symbol: the source type the typer recorded (or the
-/// binder's own annotation) translated by `transform_value_type`.
+/// The *core* type of a value symbol: the source type the typer recorded, or the
+/// binder's own annotation when the typer did not record one, translated by
+/// `transform_value_type`.
 fn Transformer::value_type_of_sym(self : Transformer, sym : Sym) -> ValueType {
   if self.ctx.value_type_of(sym.uid()) is Some(t) {
     self.transform_value_type(t)
+  } else if sym.annotated_value_type() is Some(t) {
+    self.transform_value_type(t)
   } else {
-    match sym {
-      ValueParam(p) =>
-        if p.tpe is Some(t) {
-          self.transform_value_type(t)
-        } else {
-          unknown_value_type()
-        }
-      ValBinder(v) =>
-        if v.tpe is Some(t) {
-          self.transform_value_type(t)
-        } else {
-          unknown_value_type()
-        }
-      VarBinder(v) =>
-        if v.tpe is Some(t) {
-          self.transform_value_type(t)
-        } else {
-          unknown_value_type()
-        }
-      RegBinder(r) =>
-        if r.tpe is Some(t) {
-          self.transform_value_type(t)
-        } else {
-          unknown_value_type()
-        }
-      _ => unknown_value_type()
-    }
+    unknown_value_type()
   }
 }
 

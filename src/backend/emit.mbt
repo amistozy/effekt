@@ -19,12 +19,6 @@
 // test list relies on — those programs have to print the same thing either way.
 
 ///|
-/// The name of the entry point.
-fn main_name() -> String {
-  "main"
-}
-
-///|
 /// The middle-end: the already typechecked modules (dependencies first, main
 /// module last) become one core module, after dead-code elimination and the
 /// compiler-generated structural `show` instances.
@@ -237,40 +231,16 @@ fn find_exported(module : @symbols.Module, name : String) -> Sym? {
 /// wherever it is declared, and `Typer.check_main` has already rejected modules
 /// with several of them. Namespaced definitions are not part of a module's
 /// exported bindings (the namer opens a scope for a namespace), so the tree is
-/// walked, exactly like `Typer.check_main` does.
+/// walked (`Context::find_mains`), exactly like `Typer.check_main` does.
 fn find_main(modules : ArrayView[@namer.ResolvedModule], ctx : Context) -> Sym? {
   guard !modules.is_empty() else { return None }
   let module = modules.last().unwrap()
-  let found : Array[Sym] = []
-  collect_mains(ctx, module.tree.defs, found)
-  match found {
+  match ctx.find_mains(module.tree.defs) {
     [sym] => Some(sym)
     _ =>
       // Fall back to the exported binding: a driver that only resolves names
       // (`resolve`, without `check_main`) still gets its entry point.
       find_exported(module.module, main_name())
-  }
-}
-
-///|
-/// The `main` functions declared at the top level of `defs` or of one of its
-/// namespaces, in declaration order (the same walk as `Typer.check_main`).
-fn collect_mains(
-  ctx : Context,
-  defs : ArrayView[@source.Def],
-  out : Array[Sym],
-) -> Unit {
-  for d in defs {
-    match d.kind {
-      @source.DefKind::FunDef(id, _, _, _, _, _, _) =>
-        if id.name == main_name() &&
-          ctx.symbol_of(id.uid) is Some(sym) &&
-          !out.contains(sym) {
-          out.push(sym)
-        }
-      @source.DefKind::NamespaceDef(_, inner) => collect_mains(ctx, inner, out)
-      _ => ()
-    }
   }
 }
 
