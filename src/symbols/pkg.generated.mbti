@@ -444,12 +444,15 @@ pub fn Sym::base(Self) -> SymBase
 pub fn Sym::block_param(Name, BlockType?, Self, Bool, @util.Span) -> Self
 pub fn Sym::call_target(Array[Array[Self]], Scope?) -> Self
 pub fn Sym::capture_param(Name) -> Self
+pub fn Sym::constructor_fields(Self) -> Array[Self]
 pub fn Sym::decl(Self) -> @util.Span
 pub fn Sym::def_id(Self) -> @util.Span
 pub fn Sym::error_block_type(@util.Span) -> Self
 pub fn Sym::error_value_type(@util.Span) -> Self
 pub fn Sym::fresh_value(String) -> Self
 pub fn Sym::id(Name) -> Self
+pub fn Sym::interface_operations(Self) -> Array[Self]
+pub fn Sym::interface_tparams(Self) -> Array[Self]
 pub fn Sym::is_block_symbol(Self) -> Bool
 pub fn Sym::is_block_type_constructor(Self) -> Bool
 pub fn Sym::is_callable(Self) -> Bool
@@ -465,6 +468,7 @@ pub fn Sym::name(Self) -> Name
 pub fn Sym::operation_interface(Self) -> Self?
 pub fn Sym::resource(Name) -> Self
 pub fn Sym::resume_param() -> Self
+pub fn Sym::set_interface_operations(Self, Array[Self]) -> Unit
 pub fn Sym::tmp_block(String) -> Self
 pub fn Sym::tmp_value(String) -> Self
 pub fn Sym::type_param(Name, @util.Span) -> Self

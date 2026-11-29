@@ -185,14 +185,6 @@ priv struct Exhaustivity {
 }
 
 ///|
-fn constructor_fields(ctor : Sym) -> Array[Sym] {
-  match ctor {
-    @symbols.Sym::Constructor(c) => c.fields
-    _ => []
-  }
-}
-
-///|
 fn literal_equal(a : @source.LiteralValue, b : @source.LiteralValue) -> Bool {
   match (a, b) {
     (@source.LiteralValue::LUnit, @source.LiteralValue::LUnit) => true
@@ -431,7 +423,7 @@ fn Exhaustivity::check_datatype(
       match cl.matches_on(trace) {
         Some(PTag(c, patterns)) =>
           if c == ctor {
-            let fields = constructor_fields(ctor)
+            let fields = ctor.constructor_fields()
             let nested : Array[(Trace, Pat)] = []
             let count = fields.length().min(patterns.length())
             for i in 0..<count {
@@ -598,7 +590,7 @@ fn Exhaustivity::match_clause(
 
 ///|
 fn constructor_pattern(ctor : Sym) -> String {
-  let fields = constructor_fields(ctor)
+  let fields = ctor.constructor_fields()
   let name = ctor.name().name
   guard !fields.is_empty() else { return "\{name}()" }
   let parts = fields.map(_ => "_")
@@ -628,7 +620,7 @@ fn Exhaustivity::trace_to_case(
         parts.join(", ")
       }
     TChild(ctor, field, outer) => {
-      let fields = constructor_fields(ctor)
+      let fields = ctor.constructor_fields()
       let parts : Array[String] = []
       for i in 0..<fields.length() {
         parts.push(if i == field { acc } else { "_" })

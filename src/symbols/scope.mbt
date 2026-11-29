@@ -25,36 +25,53 @@ pub fn Bindings::empty() -> Bindings {
 }
 
 ///|
-pub fn Bindings::import_all(self : Bindings, other : Bindings) -> Unit {
-  for name, syms in other.terms {
-    let existing = self.terms.get(name).unwrap_or([])
-    let combined = existing.copy()
-    @util.push_all_unique(combined, syms)
-    self.terms.set(name, combined)
+/// Binds `sym` under `name` in one of the set-valued maps. A scope holds a *set*
+/// of symbols per name (upstream `Bindings.terms` and `Bindings.captures` are
+/// `Set`s), so binding the same symbol twice is a no-op: opening one module
+/// through two import paths must not make its terms look ambiguous.
+fn add_to_set(map : Map[String, Array[Sym]], name : String, sym : Sym) -> Unit {
+  let existing = map.get(name).unwrap_or([]).copy()
+  @util.push_unique(existing, sym)
+  map.set(name, existing)
+}
+
+///|
+/// Merges the sets of one map into another, name by name.
+fn merge_sets(
+  target : Map[String, Array[Sym]],
+  source : Map[String, Array[Sym]],
+) -> Unit {
+  for name, syms in source {
+    let existing = target.get(name).unwrap_or([]).copy()
+    @util.push_all_unique(existing, syms)
+    target.set(name, existing)
   }
-  for name, tpe in other.types {
+}
+
+///|
+/// Imports every binding of `other`, at this level and below it. Every level is
+/// snapshotted first, so that a structure which (indirectly) contains `self` does
+/// not extend the traversal indefinitely.
+pub fn Bindings::import_all(self : Bindings, other : Bindings) -> Unit {
+  let terms = other.terms.copy()
+  let types = other.types.copy()
+  let captures = other.captures.copy()
+  let namespaces = other.namespaces.copy()
+  merge_sets(self.terms, terms)
+  for name, tpe in types {
     self.types.set(name, tpe)
   }
-  for name, other_capts in other.captures {
-    let existing = self.captures.get(name).unwrap_or([]).copy()
-    @util.push_all_unique(existing, other_capts)
-    self.captures.set(name, existing)
-  }
-  for name, other_ns in other.namespaces {
+  merge_sets(self.captures, captures)
+  for name, other_ns in namespaces {
     let child = self.namespace(name)
     child.import_all(other_ns)
   }
 }
 
 ///|
-/// Binds `sym` under `name`. A scope holds a *set* of symbols per name (upstream
-/// `Bindings.terms` is a `Set`), so binding the same symbol twice is a no-op:
-/// opening one module through two import paths must not make its terms look
-/// ambiguous.
+/// Binds `sym` under `name`, unless the symbol is already there (see `add_to_set`).
 pub fn Bindings::add_term(self : Bindings, name : String, sym : Sym) -> Unit {
-  let existing = self.terms.get(name).unwrap_or([]).copy()
-  @util.push_unique(existing, sym)
-  self.terms.set(name, existing)
+  add_to_set(self.terms, name, sym)
 }
 
 ///|
@@ -63,17 +80,15 @@ pub fn Bindings::set_type(self : Bindings, name : String, sym : Sym) -> Unit {
 }
 
 ///|
-/// Binds `capt` under `name`. Like `add_term`, a scope is a *set* here: binding
-/// the same capture parameter twice is a no-op, two different ones make the name
-/// ambiguous (see `Scoping.lookup_capture`).
+/// Binds the capture parameter `capt` under `name`, unless it is already there.
+/// Two *different* captures of one name make the name ambiguous (see
+/// `Scoping::lookup_capture`).
 pub fn Bindings::add_capture(
   self : Bindings,
   name : String,
   capt : Sym,
 ) -> Unit {
-  let existing = self.captures.get(name).unwrap_or([]).copy()
-  @util.push_unique(existing, capt)
-  self.captures.set(name, existing)
+  add_to_set(self.captures, name, capt)
 }
 
 ///|
@@ -618,8 +633,9 @@ pub fn resolve_call_target(
       return Blocks(out)
     }
     if terms.any(is_value_target) {
-      // Values cannot be overloaded; the namer reports several of them in one
-      // scope before this rule is asked.
+      // A value and a block cannot share a name in one scope, and values cannot
+      // be overloaded (`Scoping::define_term` reports both), so this scope holds
+      // exactly one value: it shadows the blocks of the enclosing scopes.
       return Value(terms[0])
     }
   }

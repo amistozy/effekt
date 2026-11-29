@@ -278,7 +278,7 @@ fn Namer::import_dependency(
     self.import_as(included.exports, [included.name.name])
     // Open it:
     //   import baz::*
-    merge_bindings(self.imports, included.exports)
+    self.imports.import_all(included.exports)
     // Its defaults, by the same three routes, but into the default layer.
     self.import_defaults_as(included.defaults, namespace)
     self.import_defaults_as(included.defaults, [included.name.name])
@@ -310,7 +310,7 @@ fn Namer::import_as(
   let target = path.fold(init=self.imports, (ns, segment) => {
     ns.namespace(segment)
   })
-  merge_bindings(target, bindings)
+  target.import_all(bindings)
 }
 
 ///|
@@ -326,34 +326,7 @@ fn Namer::import_defaults_as(
   let target = path.fold(init=self.defaults, (ns, segment) => {
     ns.namespace(segment)
   })
-  merge_bindings(target, bindings)
-}
-
-///|
-/// Deep-merges `source` into `target`. Every level is snapshotted first, so
-/// that a structure which (indirectly) contains `target` does not extend the
-/// traversal indefinitely.
-fn merge_bindings(target : Bindings, source : Bindings) -> Unit {
-  let terms = source.terms.copy()
-  let types = source.types.copy()
-  let captures = source.captures.copy()
-  let namespaces = source.namespaces.copy()
-  for name, syms in terms {
-    for sym in syms {
-      target.add_term(name, sym)
-    }
-  }
-  for name, tpe in types {
-    target.set_type(name, tpe)
-  }
-  for name, capts in captures {
-    for capt in capts {
-      target.add_capture(name, capt)
-    }
-  }
-  for name, child in namespaces {
-    merge_bindings(target.namespace(name), child)
-  }
+  target.import_all(bindings)
 }
 
 ///|
@@ -1066,7 +1039,7 @@ fn Namer::resolve_def(self : Namer, d : Def) -> Unit raise EffektError {
         let ops = operations.map(op => {
           self.resolve_operation(op, interface, id.name)
         })
-        set_interface_operations(interface, ops)
+        interface.set_interface_operations(ops)
       }
       @source.NamespaceDef(id, definitions) =>
         self.in_namespace(id.name, () => {
@@ -1165,7 +1138,7 @@ fn Namer::resolve_operation(
   let name = self.name_for(op.id)
   let op_sym = self.in_named_scope(op.id.name, () => {
     // The parameters of the interface are in scope.
-    for tp in interface_tparams(interface) {
+    for tp in interface.interface_tparams() {
       self.bind_type(tp)
     }
     let tps = op.tparams.map(t => self.resolve_type_param(t))
@@ -1180,7 +1153,7 @@ fn Namer::resolve_operation(
     let (result, effects) = self.resolve_effectful(op.ret)
     mk_operation(
       name,
-      interface_tparams(interface) + tps,
+      interface.interface_tparams() + tps,
       vps,
       bps,
       result,
@@ -1547,7 +1520,7 @@ fn Namer::resolve_implementation(
   for clause in implementation.clauses {
     // Try to find the operation in the handled effect.
     let mut found : Sym? = None
-    for op in interface_operations(eff) {
+    for op in eff.interface_operations() {
       if op.name().name == clause.id.name {
         found = Some(op)
       }
@@ -1937,21 +1910,20 @@ fn Namer::resolve_type_ref(
 
 ///|
 fn Namer::resolve_capture_id(self : Namer, id : IdRef) -> Sym raise EffektError {
-  if self.lookup_capture(id.path, id.name) is Some(capts) {
-    if capts.length() > 1 {
-      // Upstream reports this inside `Scoping.lookupCapture`, at the reference.
-      self.context.abort(
-        id.span,
-        "Ambiguous reference to capture \{id_text(id)}",
-      )
-    }
-    let sym = capts[0]
+  let capts = self.lookup_capture(id.path, id.name).unwrap_or([])
+  if capts is [sym] {
     self.context.assign_symbol(id.uid, sym)
-    sym
-  } else {
-    self.context.abort(id.span, "Could not resolve capture \{id_text(id)}")
-    @symbols.Sym::wildcard()
+    return sym
   }
+  // A name that several captures share does not denote either of them; upstream
+  // reports that inside `Scoping.lookupCapture`, at the reference.
+  let msg = if capts.is_empty() {
+    "Could not resolve capture \{id_text(id)}"
+  } else {
+    "Ambiguous reference to capture \{id_text(id)}"
+  }
+  self.context.abort(id.span, msg)
+  @symbols.Sym::wildcard()
 }
 
 // ---------------------------------------------------------------------------

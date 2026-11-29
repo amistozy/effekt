@@ -314,30 +314,6 @@ fn capture_of(sym : Sym) -> Sym {
 }
 
 ///|
-fn interface_tparams(sym : Sym) -> Array[Sym] {
-  match sym {
-    @symbols.Sym::Interface(i) => i.tparams
-    @symbols.Sym::ExternInterface(i) => i.tparams
-    _ => []
-  }
-}
-
-///|
-fn interface_operations(sym : Sym) -> Array[Sym] {
-  match sym {
-    @symbols.Sym::Interface(i) => i.operations
-    _ => []
-  }
-}
-
-///|
-fn set_interface_operations(sym : Sym, ops : Array[Sym]) -> Unit {
-  if sym is @symbols.Sym::Interface(i) {
-    i.operations = ops
-  }
-}
-
-///|
 fn data_tparams(sym : Sym) -> Array[Sym] {
   match sym {
     @symbols.Sym::DataType(d) => d.tparams

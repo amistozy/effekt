@@ -361,9 +361,8 @@ fn[T] Typer::abort_undecided(
   self : Typer,
   msg : Message,
 ) -> T raise EffektError {
-  self.error_message(msg)
   self.muted_cause_undecided = true
-  raise EffektError::Fatal(msg.text)
+  self.abort_message(msg)
 }
 
 ///|

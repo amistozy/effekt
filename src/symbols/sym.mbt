@@ -581,6 +581,51 @@ pub fn Sym::operation_interface(self : Sym) -> Sym? {
 }
 
 // ---------------------------------------------------------------------------
+// What the declaration a symbol stands for holds
+//
+// `core` and the namer both walk declarations through their symbols, so these
+// answer empty (or do nothing) for a symbol that stands for something else,
+// instead of the caller matching on every variant at every use site.
+// ---------------------------------------------------------------------------
+
+///|
+/// The type parameters of the interface `sym` stands for. An `extern interface`
+/// is an interface too.
+pub fn Sym::interface_tparams(self : Sym) -> Array[Sym] {
+  match self {
+    Interface(i) => i.tparams
+    ExternInterface(i) => i.tparams
+    _ => []
+  }
+}
+
+///|
+/// The operations of the interface `sym` stands for.
+pub fn Sym::interface_operations(self : Sym) -> Array[Sym] {
+  match self {
+    Interface(i) => i.operations
+    _ => []
+  }
+}
+
+///|
+/// Sets the operations of the interface `sym` stands for.
+pub fn Sym::set_interface_operations(self : Sym, ops : Array[Sym]) -> Unit {
+  if self is Interface(i) {
+    i.operations = ops
+  }
+}
+
+///|
+/// The fields of the constructor `sym` stands for.
+pub fn Sym::constructor_fields(self : Sym) -> Array[Sym] {
+  match self {
+    Constructor(c) => c.fields
+    _ => []
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Constructors
 // ---------------------------------------------------------------------------
 

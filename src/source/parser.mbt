@@ -708,9 +708,9 @@ fn[T] Parser::backtrack(
   let label_before = self.current_label
   // The diagnostics this attempt adds are dropped when it fails; remembering how
   // many there were is enough, and it does not copy the array on every attempt.
-  let recoverable_before = self.diagnostics.length()
+  let diagnostics_before = self.diagnostics.length()
   let before_end = self.raw_token_at(before).end
-  let result = try {
+  try {
     let value = p()
     let end = self.pos()
     // a token sequence can end before it starts when a production recovers
@@ -722,14 +722,13 @@ fn[T] Parser::backtrack(
       self.previous = before_previous
       self.current_label = label_before
       if restore_recoverable {
-        self.diagnostics.truncate(recoverable_before)
+        self.diagnostics.truncate(diagnostics_before)
       }
-      let p = self.pos()
-      Maybe::none(Span::with_origin(self.source, p, p, Synthesized))
+      let at = self.pos()
+      Maybe::none(Span::with_origin(self.source, at, at, Synthesized))
     }
     Internal(m) => raise EffektError::Internal(m)
   }
-  result
 }
 
 ///|
@@ -1198,15 +1197,14 @@ fn Parser::toplevel_def_into(
   if self.peek(KNamespace) {
     self.consume(KNamespace)
     let id = self.id_def()
-    let mut more = true
-    let body = if self.peek(TLBrace) {
+    let braced = self.peek(TLBrace)
+    let body = if braced {
       self.braces(() => self.toplevel_defs())
     } else {
-      more = false
       self.toplevel_defs()
     }
     out.push(mk_def(self.span(), info, NamespaceDef(id, body)))
-    more
+    braced
   } else if info.is_extern || self.is_toplevel() {
     out.push(self.toplevel_def(info))
     true

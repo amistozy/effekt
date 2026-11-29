@@ -849,8 +849,8 @@ fn Transformer::transform_toplevel(
       )
     @source.InterfaceDef(_id, _tparams_interface, ops) => {
       let interface = self.sym_of_def(d)
-      let tparams = interface_tparams(interface)
-      let ops_of_symbol = interface_operations(interface)
+      let tparams = interface.interface_tparams()
+      let ops_of_symbol = interface.interface_operations()
       let op_syms = if !ops_of_symbol.is_empty() {
         ops_of_symbol
       } else {
@@ -992,22 +992,6 @@ fn type_constructor_constructors(sym : Sym) -> Array[Sym] {
   match sym {
     DataType(d) => d.constructors
     Record(r) => [r.constructor]
-    _ => []
-  }
-}
-
-///|
-fn interface_tparams(sym : Sym) -> Array[Sym] {
-  match sym {
-    Interface(i) => i.tparams
-    _ => []
-  }
-}
-
-///|
-fn interface_operations(sym : Sym) -> Array[Sym] {
-  match sym {
-    Interface(i) => i.operations
     _ => []
   }
 }
@@ -1585,7 +1569,7 @@ fn Transformer::transform_as_stmt(
       let selected = Sym::value_param(Name::local("x"), None, tree.span)
       let tpe = self.inferred_type_of(tree)
       let params : Array[ValueParam] = []
-      for f in constructor_fields(constructor) {
+      for f in constructor.constructor_fields() {
         let ftpe = substitute_value_type_with(
           self.transform_value_type(field_return_type(f)),
           vsubst,
@@ -1769,14 +1753,6 @@ fn Transformer::transform_match(
 }
 
 ///|
-fn constructor_fields(sym : Sym) -> Array[Sym] {
-  match sym {
-    Constructor(c) => c.fields
-    _ => []
-  }
-}
-
-///|
 /// `makeFunctionCall`: translates a call to a named function.
 fn Transformer::make_function_call(
   self : Transformer,
@@ -1880,7 +1856,7 @@ fn Transformer::transform_implementation(
   }
 
   let operations : Array[Operation] = []
-  for op_sym in interface_operations(sig) {
+  for op_sym in sig.interface_operations() {
     if members.get(op_sym.uid()) is Some(cl) {
       operations.push(self.transform_op_clause(cl, prompt))
     } else {

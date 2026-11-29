@@ -94,13 +94,7 @@ fn[T] Typer::check_implicit(
   })
   let failed = muted_errors || failure is Some(_)
   if failed {
-    // The wrapper inherits whether the search it wraps could not decide.
-    let msg = implicit_failure(span, stencil, tpe, errors, failure)
-    if undecided {
-      self.abort_undecided(msg)
-    } else {
-      self.abort_message(msg)
-    }
+    self.abort_implicit(span, stencil, tpe, errors, failure, undecided)
   }
   for entry in infos {
     self.info(entry.0, entry.1)
@@ -134,17 +128,34 @@ fn[T] Typer::generate_implicit(
     // reported at the call: the stencil is resolved before there is a tree to
     // point at.
     let errors = errors.map(entry => { ..entry, span, })
-    let msg = implicit_failure(span, stencil, tpe, errors, failure)
-    if undecided {
-      self.abort_undecided(msg)
-    } else {
-      self.abort_message(msg)
-    }
+    self.abort_implicit(span, stencil, tpe, errors, failure, undecided)
   }
   for entry in infos {
     self.info(entry.0, entry.1)
   }
   value.unwrap()
+}
+
+///|
+/// Aborts with the diagnostic of an implicit argument that could not be
+/// instantiated. The wrapper keeps whether the attempt it wraps could decide, so
+/// that an enclosing candidate that ends with it is undecided as well (upstream
+/// passes `Failure.Undecided` through `ImplicitInstantiation`).
+fn[T] Typer::abort_implicit(
+  self : Typer,
+  span : Span,
+  stencil : ImplicitStencil,
+  tpe : String,
+  errors : ArrayView[Message],
+  failure : String?,
+  undecided : Bool,
+) -> T raise EffektError {
+  let msg = implicit_failure(span, stencil, tpe, errors, failure)
+  if undecided {
+    self.abort_undecided(msg)
+  } else {
+    self.abort_message(msg)
+  }
 }
 
 ///|
