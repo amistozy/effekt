@@ -38,13 +38,20 @@ The expected diagnostics of a negative test come either from its `.check` file
 (`[error] <path>:<line>:<col>: <message>` lines) or, when there is none, from
 the `// ERROR <text>` / `// WARN <text>` comments in the source — exactly the
 two sources upstream's `EffektTests.scala` uses. The port matches severity, line
-and wording of all 261 negative tests, and `scripts/upstream.ps1 -Strict`
-compares the whole rendered diagnostic with upstream's recording wherever there
-is a `.check` file (214 of them): all are identical. Four of the 47 tests that
-only carry `// ERROR` comments match in severity and line but word the message
-differently (`neg/parsing/bin_op_negative_number{,_call,_spaced}`, where a `-` in
-front of a number is expected to be reported with the parser's own help, and
-`neg/issue1399`); the rest are identical too.
+and wording of all 261 negative tests. `scripts/upstream.ps1 -Strict` additionally
+compares the *whole* rendered diagnostic with upstream's recording wherever there
+is a `.check` file — 214 of the 261 — and all 214 are identical. The 47 that carry
+only `// ERROR` comments have no recording to compare against.
+
+Two of those 214 needed behaviour of their own rather than a message change, and
+are worth knowing about: `neg/parsing/bin_op_negative_number{,_call,_spaced}`,
+where a `-` written directly before a digit makes a negative literal, so the
+parser reports "Expected an operator but got integer -2" with a help note about
+spacing (`Parser::expr_outer`) instead of failing later on the missing statement
+terminator; and `neg/issue1399`, where a capability that does not fit its
+interface is reported as the type mismatch that explains it, with the reason —
+"Expected 1 value parameter but got 0" — as a note
+(`Typer::unify_capability_interface`).
 
 Run them with `powershell -File scripts/upstream.ps1` (add `-Filter <substring>`
 to run a subset). The script keeps a baseline that can only grow, apart from a

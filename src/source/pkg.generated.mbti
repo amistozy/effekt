@@ -402,6 +402,7 @@ pub struct Parser {
   mut current_label : String?
   mut start : Int32
   mut fail_position : Int32
+  mut fail_helps : Array[String]
   diagnostics : Array[RecoverableDiagnostic]
   precedence : PrecedenceTable
 }

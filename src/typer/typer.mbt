@@ -714,6 +714,12 @@ fn capture_of_capability(cap : Sym) -> Sym {
 /// bound for it (upstream `C.requireSubtype`): `do Go()` performs `Go[?T]`, and
 /// the capability in scope is `Go[String]`, which solves `?T` before the effect
 /// has to be concrete.
+///
+/// The context is the *interface* pair and the arguments are its components, so a
+/// failure reports the two capability types in its heading and the reason it could
+/// not match them — e.g. "Expected 1 value parameter but got 0" — as a note
+/// (upstream's `Expected(capabilityType, target)` reaching the argument comparison
+/// through `TypeConstructorArgument`).
 fn Typer::unify_capability_interface(
   self : Typer,
   target : BlockType,
@@ -730,12 +736,9 @@ fn Typer::unify_capability_interface(
     args.length() == args2.length() else {
     return
   }
+  let ctx = TypeConstructorArgument(ExpectedBlock(target, cap_tpe))
   for i in 0..<args.length() {
-    self.unify_value_types(
-      args[i],
-      args2[i],
-      MergeTypes(self.st.u.prune_value(args[i]), args2[i], NoArms),
-    )
+    self.unify_value_types(args[i], args2[i], ctx)
   }
 }
 

@@ -24,12 +24,12 @@ Every gate is green on every commit, against the baselines `upstream.ps1` keeps,
 they may only grow. The corpus is upstream's, copied verbatim at commit `04c0b368a`
 (838 programs): a positive program is compiled, run and compared with its `.check`
 file, and a rejection has to fail with the expected severity, on the expected line,
-with upstream's message. The 214 rejections that carry a recorded diagnostic are
-compared verbatim — 210 character for character, the four others word a message
-differently (`testdata/upstream/README.md`) — and the only platform exception left is
-`stdlib/network/contract`, which reports node's `ECONNREFUSED`. Seven of the 845
-programs need POSIX paths, tools or errnos, overflow the stack, or import a module
-upstream does not ship: they are listed, and left out of the counts.
+with upstream's message. The 214 rejections upstream recorded a whole diagnostic for
+are compared verbatim, character for character; the other 47 carry only `// ERROR`
+comments. The one difference left is a platform one: `stdlib/network/contract`
+reports node's `ECONNREFUSED`. Seven of the 845 programs need POSIX paths, tools or
+errnos, overflow the stack, or import a module upstream does not ship: they are
+listed, and left out of the counts.
 
 ## Quick start
 

@@ -304,6 +304,9 @@ pub struct Parser {
   mut start : Int32
   /// Token index at which the last hard failure happened.
   mut fail_position : Int32
+  /// The `* help:` items of the last hard failure (upstream's `Fail(.., helps)`):
+  /// `entry_point` reports them with the fatal diagnostic.
+  mut fail_helps : Array[String]
   diagnostics : Array[RecoverableDiagnostic]
   precedence : PrecedenceTable
 }
@@ -323,6 +326,7 @@ pub fn Parser::Parser(
     current_label: None,
     start: 0,
     fail_position: 0,
+    fail_helps: [],
     diagnostics: [],
     precedence: precedence_table,
   }
@@ -528,6 +532,21 @@ fn Parser::pos(self : Parser) -> Int32 {
 ///|
 fn[T] Parser::fail(self : Parser, msg : String) -> T raise EffektError {
   self.fail_position = self.position
+  self.fail_helps = []
+  raise EffektError::Fatal(msg)
+}
+
+///|
+/// Fails with `* help:` items, which `entry_point` reports under the diagnostic
+/// (upstream's `Fail(msg, position, helps)`). A plain `fail` clears them again, so
+/// an attempt that was backtracked cannot hang its helps on a later failure.
+fn[T] Parser::fail_with_helps(
+  self : Parser,
+  msg : String,
+  helps : Array[String],
+) -> T raise EffektError {
+  self.fail_position = self.position
+  self.fail_helps = helps
   raise EffektError::Fatal(msg)
 }
 
@@ -2662,6 +2681,14 @@ fn Parser::expr_outer(
         left = self.assign_expr(left)
       } else if self.peek(TDot) || self.is_arguments() {
         left = self.call_expr(left)
+      } else if self.reads_negative_literal(kind) {
+        // `n-1` lexes as `n` followed by the literal `-1`, so no operator is
+        // found here; say what was expected instead of leaving the statement to
+        // fail on a missing terminator (upstream `Parser.expr`, which has this
+        // case for the same reason).
+        self.fail_with_helps("Expected an operator but got \{kind.explain()}", [
+          "A `-` immediately before a digit starts a negative number. To subtract, put a space before and after the `-`.",
+        ])
       } else {
         break
       }
@@ -2673,6 +2700,22 @@ fn Parser::expr_outer(
 ///|
 fn is_var_term(t : Term) -> Bool {
   t.kind is Var(_)
+}
+
+///|
+/// Is the next token a number literal written with a leading `-`, i.e. one the
+/// lexer read as a negative number? `1-2` and `1 -2` produce one, `1 - 2` does
+/// not (upstream tests `source.content.charAt(peek.start) == '-'`).
+fn Parser::reads_negative_literal(
+  self : Parser,
+  kind : TokenKind,
+) -> Bool raise EffektError {
+  guard kind is (TInteger(_) | TFloat(_)) && !self.saw_newline_last() else {
+    return false
+  }
+  let token = self.peek_token()
+  token.start < self.source.content.length() &&
+  self.source.content[token.start] == '-'
 }
 
 ///|
@@ -3964,7 +4007,7 @@ fn[T] Parser::entry_point(
       // Don't forget soft fails!
       self.report_recoverable_diagnostics()
       let pos = self.fail_position
-      self.report(msg, [], pos, pos, Error)
+      self.report(msg, self.fail_helps, pos, pos, Error)
       None
     }
     Internal(m) => raise EffektError::Internal(m)
