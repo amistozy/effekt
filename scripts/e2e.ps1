@@ -93,10 +93,8 @@ if ($coreNoOpt -ne $coreOpt -and $runNoOpt -eq "66") {
   $failed++
 }
 
-# The two ends of the input range: a file an editor on Windows may have written,
-# and one the compiler cannot fit into the stack. Upstream reports the leading
-# byte-order mark as an unknown character and dies on the stack; this port
-# accepts the mark and reports the stack as a diagnostic.
+# A file an editor on Windows may have written. Upstream reports the leading
+# byte-order mark as an unknown character; this port accepts it.
 Write-Host "input handling" -ForegroundColor Cyan
 $scratch = Join-Path $root "_build/tmp/e2e"
 New-Item -ItemType Directory -Force -Path $scratch | Out-Null
@@ -113,27 +111,6 @@ if ($bomOut -eq "Hello, world!") {
 } else {
   Write-Host "  FAIL  byte-order mark" -ForegroundColor Red
   Write-Host "    actual: $($bomOut -replace "`n", ' | ')"
-  $failed++
-}
-
-# 600 nested `if`s overflow the 2 MB stack the gates give the compiler.
-$deep = New-Object System.Text.StringBuilder
-[void]$deep.Append("def main() = {`n")
-for ($i = 0; $i -lt 600; $i++) { [void]$deep.Append(("  " * ($i + 1)) + "if (true) {`n") }
-[void]$deep.Append(("  " * 601) + "println(42)`n")
-for ($i = 599; $i -ge 0; $i--) { [void]$deep.Append(("  " * ($i + 1)) + "}`n") }
-[void]$deep.Append("}`n")
-$deepFile = Join-Path $scratch "deep.effekt"
-[IO.File]::WriteAllText($deepFile, $deep.ToString(), [System.Text.UTF8Encoding]::new($false))
-$deepOut = ((& node "--stack-size=$stackKB" $cli $deepFile 2>&1 | Out-String) -replace "`r`n", "`n")
-$deepCode = $LASTEXITCODE
-if ($deepCode -eq 1 -and $deepOut -match "Ran out of stack space while compiling" -and $deepOut -notmatch "RangeError") {
-  Write-Host "  ok    stack exhaustion" -ForegroundColor Green
-  $passed++
-} else {
-  Write-Host "  FAIL  stack exhaustion" -ForegroundColor Red
-  Write-Host "    exit code: $deepCode"
-  Write-Host "    actual: $(($deepOut.Trim() -split "`n")[0])"
   $failed++
 }
 

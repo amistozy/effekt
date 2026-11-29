@@ -1,6 +1,6 @@
 // What the driver needs from the process it runs in.
 //
-// The command line comes from `moonbitlang/core/env`; the four `extern "js"`
+// The command line comes from `moonbitlang/core/env`; the three `extern "js"`
 // functions below are the whole of the hand-written JavaScript left in the
 // project, because the standard library does not offer them:
 //
@@ -8,87 +8,7 @@
 //     `process.exit()`, which can truncate buffered output when stdout is a
 //     pipe — exactly how the CLI is usually invoked,
 //   - stderr: the standard library only prints to stdout,
-//   - running a generated script with `node` (`child_process`),
-//   - catching an exception thrown by the runtime itself (`guard_host_errors`).
-
-///|
-/// A failure that came from outside the compiler: the JavaScript runtime threw
-/// while the compiler was running. [[guard_host]] raises it, and `compile_file`
-/// turns it into a diagnostic, the way the phases' `EffektError` becomes one.
-priv suberror HostFailure {
-  /// The engine ran out of stack: the program is too large or too deeply nested
-  /// for the stack the compiler was given (see `guard_host_errors`).
-  OutOfStack
-  /// Anything else: a bug in the compiler or in the host, with the runtime's own
-  /// message.
-  Other(String)
-}
-
-///|
-/// What [[guard_host_errors]] saw: a JavaScript object `{ ok, stack, message }`.
-///
-/// Carrying the outcome back as a value — instead of calling back into MoonBit —
-/// is the way `moonbitlang/x/fs` passes a host failure across the FFI boundary, and
-/// it keeps the decision of what a failure *is* on this side: the JavaScript only
-/// describes it, and the MoonBit code below raises it.
-#external
-priv type HostOutcome
-
-///|
-extern "js" fn HostOutcome::is_ok(self : Self) -> Bool =
-  #| (outcome) => outcome.ok
-
-///|
-extern "js" fn HostOutcome::is_out_of_stack(self : Self) -> Bool =
-  #| (outcome) => outcome.stack
-
-///|
-extern "js" fn HostOutcome::message(self : Self) -> String =
-  #| (outcome) => outcome.message
-
-///|
-/// Runs `body`, describing the JavaScript exception that escapes it.
-///
-/// A MoonBit `raise` is a *value* — the backend compiles it into a return — so the
-/// only exception that can escape `body` is the runtime's own, and it has to be
-/// caught out here in JavaScript. The one that happens in practice is the engine's
-/// `RangeError` when the stack is exhausted: the parser, the normalizer and the
-/// substitution recurse once per nested statement (the normalizer also once per
-/// statement of a block), so a large enough program overflows whatever stack `node`
-/// was started with — the README has the measurements. Without this, such a
-/// program kills the compiler with a JavaScript stack trace, which names the
-/// compiler's internals and not the problem.
-extern "js" fn guard_host_errors(body : () -> Unit) -> HostOutcome =
-  #| (body) => {
-  #|   try {
-  #|     body();
-  #|     return { ok: true, stack: false, message: "" };
-  #|   } catch (e) {
-  #|     // Node reports stack exhaustion as a RangeError ("Maximum call stack size
-  #|     // exceeded"). Its other RangeErrors — an invalid array length, say — are
-  #|     // ordinary bugs and are reported as such.
-  #|     const stack =
-  #|       e instanceof RangeError && /stack|recursion/i.test(String(e.message));
-  #|     return { ok: false, stack, message: String((e && e.message) || e) };
-  #|   }
-  #| }
-
-///|
-/// Runs `body` under [[guard_host_errors]], raising what the runtime threw.
-///
-/// The value comes out through `result` because a foreign function cannot be
-/// polymorphic: the JavaScript side cannot be handed a `T` and give it back.
-fn[T] guard_host(body : () -> T) -> T raise HostFailure {
-  let mut result : T? = None
-  let outcome = guard_host_errors(() => result = Some(body()))
-  guard outcome.is_ok() else {
-    if outcome.is_out_of_stack() {
-      raise OutOfStack
-    }
-    raise Other(outcome.message())
-  }
-  result.unwrap()
-}
+//   - running a generated script with `node` (`child_process`).
 
 ///|
 /// Sets the process exit code.

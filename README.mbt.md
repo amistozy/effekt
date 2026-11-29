@@ -15,8 +15,8 @@ whole language compiles, not a subset.
 | Gate | Result |
 |---|---|
 | `moon check --target js -d` | type checks, warnings as errors |
-| `moon test --target js` | 294 unit tests |
-| `scripts/e2e.ps1` | 29 end-to-end checks |
+| `moon test --target js` | 291 unit tests |
+| `scripts/e2e.ps1` | 28 end-to-end checks |
 | `scripts/stdlib.ps1` | 49 of 49 standard library modules compile |
 | `scripts/upstream.ps1 -Strict` | 467 of 469 programs, 91 of 91 benchmarks, 10 of 10 case studies, 7 of 7 also without the optimizer, 261 of 261 rejections |
 
@@ -197,9 +197,9 @@ Deliberate, and documented at the point of use:
   compile and 400 overflow; for nested `if`s the parser goes first, and 350 compile while
   450 overflow. `filesystem.effekt`, the deepest file in the corpus, reaches 245 levels
   in `rewrite_stmt`; the debug build's ceiling is lower, and it is what the quick start
-  above uses. Running out is reported as an error ("Ran out of stack space while
-  compiling"), not as a `RangeError` and a JavaScript stack trace; that diagnostic is
-  what surfaced the known failure in the status above.
+  above uses. A program that needs more than the stack it gets fails with node's
+  `RangeError`, which is how `pos/issue733` shows up in the corpus (see the status
+  above).
 
 ## License
 
