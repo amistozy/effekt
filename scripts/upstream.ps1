@@ -68,10 +68,15 @@ $casestudyBaseline = 10
 $noOptimizationBaseline = 7
 
 Write-Host "building the compiler..." -ForegroundColor Cyan
-moon build --target js 2>&1 | Out-Null
+moon build --release --target js 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
 
-$cli = Join-Path $root "_build/js/debug/build/cmd/main/main.js"
+$cli = Join-Path $root "_build/js/release/build/cmd/main/main.js"
+# The compiler recurses once per nested statement (normalizer, substitution and
+# parser), which needs more stack than node's default of ~1 MB: the deepest file
+# in the corpus takes ~1.1 MB in the release build. 2 MB is twice that; see the
+# notes in the README.
+$stackKB = 2000
 $libDir = Join-Path $root "libraries"
 
 # A run that does not finish cleanly (Ctrl-C, a killed job, an editor restarting
@@ -118,7 +123,7 @@ New-Item -ItemType Directory -Force $outDir | Out-Null
 # `wording`.
 # ---------------------------------------------------------------------------
 $worker = {
-  param($cli, $libDir, $corpus, $outDir, $files, $strict)
+  param($cli, $libDir, $corpus, $outDir, $files, $strict, $stackKB)
 
   # `Start-Job` workers do not inherit the working directory.
   Set-Location (Split-Path -Parent (Split-Path -Parent $corpus))
@@ -144,7 +149,7 @@ $worker = {
     # is recorded as `./examples/pos/...`, i.e. root plus module path.
     $batch = "@echo off`r`n" +
       "cd /d `"$corpus`"`r`n" +
-      "node `"$cli`" --lib `"$libDir`" -I . -o `"$jsOut`"$runArg$optArg `"$relFile`" 1> `"$stdoutFile`" 2> `"$stderrFile`"`r`n" +
+      "node --stack-size=$stackKB `"$cli`" --lib `"$libDir`" -I . -o `"$jsOut`"$runArg$optArg `"$relFile`" 1> `"$stdoutFile`" 2> `"$stderrFile`"`r`n" +
       "> `"$codeFile`" echo %ERRORLEVEL%`r`n"
     [IO.File]::WriteAllText($batchFile, $batch)
     # `-WindowStyle Hidden` keeps the hundreds of per-test console windows from
@@ -493,7 +498,7 @@ $start = Get-Date
 $jobObjects = @()
 foreach ($chunk in $chunks) {
   if ($chunk.Count -eq 0) { continue }
-  $jobObjects += Start-Job -ScriptBlock $worker -ArgumentList $cli, $libDir, $corpus, $outDir, $chunk, $Strict
+  $jobObjects += Start-Job -ScriptBlock $worker -ArgumentList $cli, $libDir, $corpus, $outDir, $chunk, $Strict, $stackKB
 }
 $results = $jobObjects | Wait-Job | Receive-Job
 $jobObjects | Remove-Job

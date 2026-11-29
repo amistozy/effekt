@@ -14,10 +14,13 @@ $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 
 Write-Host "building the compiler..." -ForegroundColor Cyan
-moon build --target js 2>&1 | Out-Null
+moon build --release --target js 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
 
-$cli = Join-Path $root "_build/js/debug/build/cmd/main/main.js"
+$cli = Join-Path $root "_build/js/release/build/cmd/main/main.js"
+# The same build and stack as the other gates, so that a case that outgrows the
+# examples here keeps working. See the notes in the README.
+$stackKB = 2000
 $all = @("libraries", "examples/minilib")
 $stdlib_only = @("libraries")
 
@@ -49,7 +52,7 @@ foreach ($lib in @("libraries", "examples/minilib")) {
     $case = $cases[$name]
     if ($case.libs -notcontains $lib) { continue }
     $expected = $case.out
-    $actual = (& node $cli --lib $lib --run "examples/$name.effekt" 2>$null | Out-String) -replace "`r`n", "`n"
+    $actual = (& node "--stack-size=$stackKB" $cli --lib $lib --run "examples/$name.effekt" 2>$null | Out-String) -replace "`r`n", "`n"
     $actual = $actual.Trim()
     if ($actual -eq $expected.Trim()) {
       Write-Host "  ok    $name" -ForegroundColor Green
@@ -65,7 +68,7 @@ foreach ($lib in @("libraries", "examples/minilib")) {
 
 # --show-core dumps the middle-end (the core program) instead of compiling.
 Write-Host "compiler dumps" -ForegroundColor Cyan
-$core = (& node $cli --show-core "examples/hello.effekt" 2>$null | Out-String)
+$core = (& node "--stack-size=$stackKB" $cli --show-core "examples/hello.effekt" 2>$null | Out-String)
 if ($core -match 'def main\(\)' -and $core -match 'println' -and $core -notmatch 'const \$effekt') {
   Write-Host "  ok    show-core" -ForegroundColor Green
   $passed++
@@ -78,9 +81,9 @@ if ($core -match 'def main\(\)' -and $core -match 'println' -and $core -notmatch
 # returns right after dead code elimination). The core dump has to change — the
 # flag really skips work — while the program still prints the same thing.
 Write-Host "optimizer toggle" -ForegroundColor Cyan
-$coreOpt = (& node $cli --lib libraries --show-core "examples/fib.effekt" 2>$null | Out-String)
-$coreNoOpt = (& node $cli --lib libraries --show-core --no-optimize "examples/fib.effekt" 2>$null | Out-String)
-$runNoOpt = ((& node $cli --lib libraries --no-optimize --run "examples/amb.effekt" 2>$null | Out-String) -replace "`r`n", "`n").Trim()
+$coreOpt = (& node "--stack-size=$stackKB" $cli --lib libraries --show-core "examples/fib.effekt" 2>$null | Out-String)
+$coreNoOpt = (& node "--stack-size=$stackKB" $cli --lib libraries --show-core --no-optimize "examples/fib.effekt" 2>$null | Out-String)
+$runNoOpt = ((& node "--stack-size=$stackKB" $cli --lib libraries --no-optimize --run "examples/amb.effekt" 2>$null | Out-String) -replace "`r`n", "`n").Trim()
 if ($coreNoOpt -ne $coreOpt -and $runNoOpt -eq "66") {
   Write-Host "  ok    no-optimize" -ForegroundColor Green
   $passed++

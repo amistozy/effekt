@@ -66,6 +66,12 @@ node _build/js/debug/build/cmd/main/main.js --run examples/hello.effekt
 Hello, world!
 ```
 
+For larger inputs build the compiler itself with `moon build --release --target js`
+and run it as `node --stack-size=2000 _build/js/release/build/cmd/main/main.js …`:
+the optimized bundle is 3–6 % faster, and it needs the stack because it recurses
+once per nested statement (measurements in the notes). `scripts/stdlib.ps1`,
+`scripts/e2e.ps1` and `scripts/upstream.ps1` do both.
+
 Or through `moon`:
 
 ```sh
@@ -216,14 +222,21 @@ Deliberate, and documented at the point of use:
   includes, the prelude modules themselves do not.
 - A `reset` returns to a continuation of its own arity: the JavaScript backend
   emits one `RETURN_n` per arity the program needs.
-- Building the compiler itself with `--release` compiles 4-5 % faster (865 ms
-  instead of 912 ms for `examples/hello.effekt` with the standard library, median
-  of 21 alternating runs; the bundle is 6.2 MB instead of 6.8 MB). It is not the
-  default yet because `libraries/common/io/filesystem.effekt` overflows the
-  JavaScript stack in that build: the optimizer's `Normalizer` walks the statement
-  chain recursively (`rewrite_stmt` → `reduce` → `rewrite_stmt`), and that walk is
-  at the stack limit. Making it iterative is what would let the gates and the
-  quick start above use `--release`.
+- The compiler is fastest when *it* is built with `--release`, which the three
+  gate scripts do. Measured by alternating two bundles over the same input:
+  `examples/hello.effekt` with the standard library 870 → 845 ms (median of 21,
+  min 834 → 815, −2.9 %), `examples/benchmarks/effect_handlers_bench/nqueens.effekt`
+  1209 → 1135 ms (median of 7, −6.1 %), `libraries/common/io/filesystem.effekt`
+  1127 → 1093 ms (median of 9, −3.1 %); the bundle is 6.2 MB instead of 6.8 MB.
+  The optimized build needs more stack than node's default of ~1 MB, because the
+  normalizer, the substitution and the parser recurse once per nested statement:
+  `filesystem.effekt` reaches 245 levels in `rewrite_stmt` and 240 in
+  `substitute_stmt` (the deepest point of the corpus) and runs out of stack at
+  node's default, so every invocation passes `--stack-size=2000` — twice what
+  that file needs. Beyond ~430 nested statements the *parser* overflows first,
+  with the usual `RangeError` (the debug build's ceiling is lower still, and it
+  is what the quick start above uses). Making those walks iterative is what would
+  let the flag go away.
 
 ## License
 

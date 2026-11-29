@@ -18,10 +18,13 @@ $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 
 Write-Host "building the compiler..." -ForegroundColor Cyan
-moon build --target js 2>&1 | Out-Null
+moon build --release --target js 2>&1 | Out-Null
 if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
 
-$cli = Join-Path $root "_build/js/debug/build/cmd/main/main.js"
+$cli = Join-Path $root "_build/js/release/build/cmd/main/main.js"
+# The release build of the compiler, and the stack it needs: `io/filesystem.effekt`
+# below is the deepest file in the corpus. See the notes in the README.
+$stackKB = 2000
 $baseline = 49
 
 $ok = 0
@@ -32,7 +35,7 @@ foreach ($file in (Get-ChildItem libraries -Recurse -Filter *.effekt)) {
   $total++
   $stdout = [System.IO.Path]::GetTempFileName()
   $stderr = [System.IO.Path]::GetTempFileName()
-  $proc = Start-Process -FilePath node -ArgumentList @($cli, "--show-js", $rel) `
+  $proc = Start-Process -FilePath node -ArgumentList @("--stack-size=$stackKB", $cli, "--show-js", $rel) `
     -NoNewWindow -Wait -PassThru `
     -RedirectStandardOutput $stdout -RedirectStandardError $stderr
   $message = (Get-Content $stderr -Raw)
