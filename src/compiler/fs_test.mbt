@@ -26,6 +26,23 @@ test "write_file creates the parent directory and read_file reads it back" {
 }
 
 ///|
+test "read_file drops a leading byte-order mark" {
+  let dir = "_build/tmp/fs_test_bom"
+  remove_dir_if_present(dir)
+  // `write_file` encodes the mark as the three bytes an editor writes, so this
+  // is exactly the file that used to be rejected as `Unknown character`.
+  assert_eq(
+    @compiler.write_file("\{dir}/bom.effekt", "\u{FEFF}def main() = ()"),
+    None,
+  )
+  assert_eq(@compiler.read_file("\{dir}/bom.effekt"), Some("def main() = ()"))
+  // Only a *leading* mark is an encoding artifact: one in the text is source.
+  assert_eq(@compiler.write_file("\{dir}/mid.effekt", "a\u{FEFF}b"), None)
+  assert_eq(@compiler.read_file("\{dir}/mid.effekt"), Some("a\u{FEFF}b"))
+  remove_dir_if_present(dir)
+}
+
+///|
 test "write_file reports the path it could not write" {
   let dir = "_build/tmp/fs_test_report"
   remove_dir_if_present(dir)

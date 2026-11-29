@@ -316,7 +316,7 @@ pub fn Parser::Parser(
   tokens : Array[Token],
   source : Source,
   context : Context,
-) -> Parser raise EffektError {
+) -> Parser {
   let parser : Parser = {
     tokens,
     source,
@@ -331,15 +331,28 @@ pub fn Parser::Parser(
     precedence: precedence_table,
   }
   // HACK: eat spaces before we begin!
-  parser.spaces()
+  parser.skip_leading_spaces()
   if parser.position != 0 {
-    parser.previous = Some(parser.token_at(parser.position))
+    parser.previous = Some(parser.raw_token_at(parser.position))
   }
   parser
 }
 
 // Interfacing with the token stream
 // ---------------------------------
+
+///|
+/// Skips the whitespace before the first token, reading the raw token kinds.
+///
+/// The constructor runs before any entry point, so it cannot report anything: an
+/// error token is simply *not* whitespace, so the loop stops on it and the first
+/// production reports it — at the span of that token, rather than through the
+/// driver's catch-all, which has no span to report it at.
+fn Parser::skip_leading_spaces(self : Parser) -> Unit {
+  while self.has_next() && self.raw_token_at(self.position).kind.is_space() {
+    self.position += 1
+  }
+}
 
 ///|
 /// The token at a given index, or the last token (EOF) if out of range.

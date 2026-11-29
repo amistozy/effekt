@@ -525,6 +525,22 @@ test "parse: reports an error for stray tokens" {
   assert_false(messages.is_empty())
 }
 
+///|
+/// A lexer error on the very first token still has a place: the constructor
+/// skips the leading whitespace without reporting anything, and the first
+/// production is what reports the token — upstream's parser does the same, so a
+/// file that starts with an unknown character reads
+/// `test.effekt:1:1: Unknown character '\' (U+5C) in file`.
+test "parse: a lexer error on the first token keeps its position" {
+  let (decl, messages) = parse_module("\\\ndef main() = ()\n")
+  assert_true(decl is None)
+  assert_true(
+    messages.has_prefix(
+      "[error] test.effekt:1:1: Unknown character '\\' (U+5C) in file [parser]",
+    ),
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Terms (via parse_term)
 // ---------------------------------------------------------------------------

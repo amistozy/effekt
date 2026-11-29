@@ -12,9 +12,16 @@
 
 ///|
 /// Reads a file, returning `None` when there is no readable file at `path`.
+///
+/// A leading byte-order mark is dropped: it is an artifact of how the file was
+/// encoded, not part of its text, and an editor on Windows writes one by
+/// default. Upstream reports it as an unknown character; see the README.
 pub fn read_file(path : String) -> String? {
-  Some(@fs.read_file_to_string(path)) catch {
-    _ => None
+  let contents = @fs.read_file_to_string(path) catch { _ => return None }
+  if contents.has_prefix("\u{FEFF}") {
+    Some(contents[1:].to_owned())
+  } else {
+    Some(contents)
   }
 }
 

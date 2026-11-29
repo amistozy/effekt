@@ -1,6 +1,6 @@
 // What the driver needs from the process it runs in.
 //
-// The command line comes from `moonbitlang/core/env`; the three `extern "js"`
+// The command line comes from `moonbitlang/core/env`; the four `extern "js"`
 // functions below are the whole of the hand-written JavaScript left in the
 // project, because the standard library does not offer them:
 //
@@ -8,7 +8,64 @@
 //     `process.exit()`, which can truncate buffered output when stdout is a
 //     pipe — exactly how the CLI is usually invoked,
 //   - stderr: the standard library only prints to stdout,
-//   - running a generated script with `node` (`child_process`).
+//   - running a generated script with `node` (`child_process`),
+//   - catching an exception thrown by the runtime itself (`guard_host_errors`).
+
+///|
+/// A failure that came from outside the compiler: the JavaScript runtime threw
+/// while the compiler was running.
+priv enum HostFailure {
+  /// The engine ran out of stack: the program is too large or too deeply nested
+  /// for the stack the compiler was given (see `guard_host_errors`).
+  OutOfStack
+  /// Anything else: a bug in the compiler or in the host, with the runtime's own
+  /// message.
+  Other(String)
+}
+
+///|
+/// Runs `body`, reporting a JavaScript exception that escapes it to one of the
+/// two callbacks.
+///
+/// A MoonBit `raise` is a *value* — the backend compiles it into a return — so
+/// nothing but the runtime itself can throw through `body`. The exception that
+/// happens in practice is the engine's `RangeError` when the stack is
+/// exhausted: the parser, the normalizer and the substitution recurse once per
+/// nested statement (the normalizer also once per statement of a block), so a
+/// large enough program overflows whatever stack `node` was started with — the
+/// README has the measurements. Without this, such a program kills the compiler
+/// with a JavaScript stack trace, which names the compiler's internals and not
+/// the problem.
+extern "js" fn guard_host_errors(
+  body : () -> Unit,
+  on_out_of_stack : () -> Unit,
+  on_other : (String) -> Unit,
+) -> Unit =
+  #| (body, onOutOfStack, onOther) => {
+  #|   try {
+  #|     body();
+  #|   } catch (e) {
+  #|     // Node reports stack exhaustion as a RangeError ("Maximum call stack
+  #|     // size exceeded"). Its other RangeErrors — an invalid array length, say —
+  #|     // are ordinary bugs and are reported as such.
+  #|     if (e instanceof RangeError && /stack|recursion/i.test(String(e.message))) {
+  #|       onOutOfStack();
+  #|     } else {
+  #|       onOther(String((e && e.message) || e));
+  #|     }
+  #|   }
+  #| }
+
+///|
+/// Runs `body` under [[guard_host_errors]]: `None` if it finished, the host
+/// failure it ran into otherwise.
+fn guard_host(body : () -> Unit) -> HostFailure? {
+  let mut failure : HostFailure? = None
+  guard_host_errors(body, () => failure = Some(OutOfStack), message => {
+    failure = Some(Other(message))
+  })
+  failure
+}
 
 ///|
 /// Sets the process exit code.

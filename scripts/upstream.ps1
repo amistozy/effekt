@@ -15,9 +15,11 @@
 #                 expected severity on the expected line
 #
 # The baseline can only grow: raise it after every improvement, never lower it
-# without removing a test. Re-syncing the corpus to a newer upstream re-bases it
-# (that is a new set of tests, not a regression); the numbers and the reason are
-# recorded in the commit message and in `testdata/upstream/README.md`.
+# without removing a test — or without the test having been counted as a pass
+# without compiling, which is why `$positiveBaseline` came down once (see the note
+# at its definition). Re-syncing the corpus to a newer upstream re-bases it (that
+# is a new set of tests, not a regression); the numbers and the reason are recorded
+# in the commit message and in `testdata/upstream/README.md`.
 #
 # Usage: powershell -File scripts/upstream.ps1 [-Filter <substring>] [-ShowWording] [-Strict]
 
@@ -44,7 +46,14 @@ $jobs = 6
 # The tests that the newer upstream expects to work but this port cannot type
 # check yet are listed in `testdata/upstream/README.md` ("Tests upstream passes
 # that this port does not"), together with the upstream feature each one needs.
-$positiveBaseline = 468
+#
+# 468 -> 467: `pos/issue733` used to count as a pass without compiling — the
+# compile crashed and wrote nothing, which matched its empty `.check` file. Now
+# that a positive test has to produce a program, it is reported as the known
+# failure it is, and the baseline loses the pass it never earned. It goes back up
+# to 469 when the typer stops binding a cyclic value type (or to 468 if only the
+# platform difference below is left).
+$positiveBaseline = 467
 # Severity, line and wording of every negative test match, as `EffektTests.scala`
 # checks them for the tests that only carry `// ERROR` comments; all 261 do.
 # `-Strict` additionally compares the whole rendered diagnostic with upstream's
@@ -123,7 +132,7 @@ New-Item -ItemType Directory -Force $outDir | Out-Null
 # `wording`.
 # ---------------------------------------------------------------------------
 $worker = {
-  param($cli, $libDir, $corpus, $outDir, $files, $strict, $stackKB)
+  param($cli, $libDir, $corpus, $outDir, $files, $strict, $stackKB, $known)
 
   # `Start-Job` workers do not inherit the working directory.
   Set-Location (Split-Path -Parent (Split-Path -Parent $corpus))
@@ -295,6 +304,9 @@ $worker = {
     # A program may be compiled twice (with and without the optimizer), so the
     # scratch output carries the kind as well.
     $jsOut = Join-Path $outDir ("{0}.{1}.js" -f ($rel -replace '[\\/]', '__'), $kind)
+    # A test in `$known` is one this port is known to get wrong: its failure is
+    # reported as such (`known`) and is not a regression, while a pass is news.
+    $bad = if ($known.ContainsKey($rel)) { "known" } else { "fail" }
 
     if ($kind -eq "pos" -or $kind -eq "bench" -or $kind -eq "case" -or $kind -eq "noopt") {
       $noOpt = ($kind -eq "noopt")
@@ -310,7 +322,7 @@ $worker = {
         $r = Invoke-Effekt $file $jsOut $true $rel $noOpt 60000
       }
       if ($r.timeout) {
-        "$kind`tfail`t$rel`ttimeout (90s)"
+        "$kind`t$bad`t$rel`ttimeout (90s)"
       } else {
         # The program's output followed by the compiler's diagnostics, exactly
         # what upstream recorded in the `.check` file. A test whose check file
@@ -320,12 +332,22 @@ $worker = {
         $actual = (Remove-AnsiColors $r.stdout).TrimEnd()
         $diagText = (Remove-AnsiColors (Get-DiagnosticText $r.stderr)).TrimEnd()
         if ($diagText -ne "") { if ($actual -eq "") { $actual = $diagText } else { $actual = "$actual`n$diagText" } }
-        if ($actual -eq $expected) {
+        # A compile that died on a runtime exception — the compiler running out
+        # of stack, say — writes neither output nor a diagnostic, which used to
+        # match an empty `.check` file and count as a pass (`issue733` was such a
+        # false pass). The compiler prints `Wrote` when it produced a program, so
+        # its absence, with no diagnostic either, is what tells a crash apart
+        # from a compile that failed on purpose.
+        $compiled = $r.stderr -match '(?m)^Wrote '
+        if ($actual -eq $expected -and ($compiled -or $diagText -ne "")) {
           "$kind`tok`t$rel`t"
+        } elseif (-not $compiled -and $diagText -eq "") {
+          $detail = ($r.stderr -split "`n" | Where-Object { $_.Trim() -ne "" } | Select-Object -First 1)
+          "$kind`t$bad`t$rel`tcompiler crashed: $detail"
         } elseif ($r.code -ne 0) {
           $first = ($r.stderr -split "`n" | Where-Object { $_ -match '^\[(error|warning|info)\]' } | Select-Object -First 1)
           if ($first) {
-            "$kind`tfail`t$rel`t$first"
+            "$kind`t$bad`t$rel`t$first"
           } else {
             # The compiler succeeded, so the program itself failed: report the
             # exception node threw (the first line of the stack trace that names
@@ -334,10 +356,10 @@ $worker = {
             if (-not $detail) {
               $detail = ($r.stderr -split "`n" | Where-Object { $_.Trim() -ne "" } | Select-Object -Last 1)
             }
-            "$kind`tfail`t$rel`truntime: $detail"
+            "$kind`t$bad`t$rel`truntime: $detail"
           }
         } else {
-          "$kind`tfail`t$rel`toutput differs"
+          "$kind`t$bad`t$rel`toutput differs"
         }
       }
     } else {
@@ -350,7 +372,7 @@ $worker = {
         $r = Invoke-Effekt $file $jsOut $true $rel $false 60000
       }
       if ($r.timeout) {
-        "$kind`tfail`t$rel`ttimeout (90s)"
+        "$kind`t$bad`t$rel`ttimeout (90s)"
         continue
       }
       $diags = Get-Diagnostics $r.stderr
@@ -438,6 +460,17 @@ $skipped = @{
   # Windows, its CI is POSIX.
   "examples/benchmarks/input_output/small_files.effekt" = "checks the POSIX EEXIST errno (-17) of mkdir"
 }
+# Tests this port gets wrong, with the reason. They stay in the corpus and are
+# left out of the counts like the skipped ones; the difference is that a skip is
+# something the platform cannot do, while these are compiler bugs. `-Filter`
+# runs them anyway, which is how a fix is checked.
+#
+# `issue733` used to count as a pass: the compile crashed with a JavaScript
+# `RangeError` and wrote nothing to stdout, which matched its empty `.check`
+# file. A positive test now has to show that the compiler produced a program.
+$knownFailures = @{
+  "examples/pos/issue733.effekt" = "the typer binds a cyclic value type: `prune_value` recurses forever, and the compiler runs out of stack"
+}
 $tests = @()
 foreach ($dir in @("pos", "stdlib", "benchmarks")) {
   $base = Join-Path $corpus "examples/$dir"
@@ -498,7 +531,7 @@ $start = Get-Date
 $jobObjects = @()
 foreach ($chunk in $chunks) {
   if ($chunk.Count -eq 0) { continue }
-  $jobObjects += Start-Job -ScriptBlock $worker -ArgumentList $cli, $libDir, $corpus, $outDir, $chunk, $Strict, $stackKB
+  $jobObjects += Start-Job -ScriptBlock $worker -ArgumentList $cli, $libDir, $corpus, $outDir, $chunk, $Strict, $stackKB, $knownFailures
 }
 $results = $jobObjects | Wait-Job | Receive-Job
 $jobObjects | Remove-Job
@@ -522,6 +555,7 @@ $negWordingDetails = @()
 $negStrictOk = 0
 $negStrictTotal = 0
 $negStrictDetails = @()
+$knownHits = @()
 $failures = @{}
 
 foreach ($line in $results) {
@@ -552,6 +586,9 @@ foreach ($line in $results) {
       } else {
         $posOk++
       }
+    } elseif ($status -eq "known") {
+      # A test from `$knownFailures`: reported, but it is not a regression.
+      $knownHits += $rel
     } else {
       if (-not $failures.ContainsKey($detail)) { $failures[$detail] = @() }
       $failures[$detail] += $rel
@@ -596,6 +633,17 @@ Write-Host ("without optimizations:   {0} of {1} run and match" -f $nooptOk, $no
 Write-Host ("negative (neg):          {0} of {1} match ({2} pass with different wording)" -f $negOk, $negTotal, $negWording) -ForegroundColor Cyan
 if ($Strict) {
   Write-Host ("  of those, full text:   {0} of {1} with a `.check` file match exactly" -f $negStrictOk, $negStrictTotal) -ForegroundColor Cyan
+}
+if ($knownHits.Count -gt 0) {
+  Write-Host ("known failures:          {0} tests this port gets wrong, not counted as passes" -f $knownHits.Count) -ForegroundColor DarkGray
+  foreach ($name in ($knownHits | Sort-Object)) { Write-Host ("           $name ({0})" -f $knownFailures[$name]) -ForegroundColor DarkGray }
+}
+# A known failure that passes is good news, and the entry has to go: the baseline
+# below counts it as a pass already, so nothing else notices.
+foreach ($name in ($knownFailures.Keys | Sort-Object)) {
+  if ($knownHits -notcontains $name) {
+    Write-Host ("known failure passes:    {0} (remove it from `$knownFailures and raise the baseline)" -f $name) -ForegroundColor Yellow
+  }
 }
 if ($skipped.Count -gt 0) {
   Write-Host ("skipped:                 {0} tests that cannot pass on this platform" -f $skipped.Count) -ForegroundColor DarkGray

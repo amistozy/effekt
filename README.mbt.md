@@ -15,10 +15,10 @@ whole language compiles, not a subset.
 | Gate | Result |
 |---|---|
 | `moon check --target js -d` | type checks, warnings as errors |
-| `moon test --target js` | 289 unit tests |
-| `scripts/e2e.ps1` | 27 end-to-end checks |
+| `moon test --target js` | 293 unit tests |
+| `scripts/e2e.ps1` | 29 end-to-end checks |
 | `scripts/stdlib.ps1` | 49 of 49 standard library modules compile |
-| `scripts/upstream.ps1 -Strict` | 468 of 469 programs, 91 of 91 benchmarks, 10 of 10 case studies, 7 of 7 also without the optimizer, 261 of 261 rejections |
+| `scripts/upstream.ps1 -Strict` | 467 of 469 programs, 91 of 91 benchmarks, 10 of 10 case studies, 7 of 7 also without the optimizer, 261 of 261 rejections |
 
 Every gate is green on every commit, against the baselines `upstream.ps1` keeps, and
 they may only grow. The corpus is upstream's, copied verbatim at commit `04c0b368a`
@@ -29,7 +29,12 @@ are compared verbatim, character for character; the other 47 carry only `// ERRO
 comments. The one difference left is a platform one: `stdlib/network/contract`
 reports node's `ECONNREFUSED`. Seven of the 845 programs need POSIX paths, tools or
 errnos, overflow the stack, or import a module upstream does not ship: they are
-listed, and left out of the counts.
+listed, and left out of the counts. `pos/issue733` is a *known failure*: the typer
+binds a cyclic value type there, and the compiler runs out of stack. It used to count
+as a pass — a crashed compile writes nothing, and its recorded `.check` file is empty
+— which is what brought the positive baseline down, once, from 468 to 467: the harness
+now requires a positive test to have produced a program, and reports this one as a
+known failure instead of counting it.
 
 ## Quick start
 
@@ -169,6 +174,10 @@ Deliberate, and documented at the point of use:
   `unknown_*` sentinels, which `Type.inferType` propagates.
 - **The Chez Scheme, LLVM and VM backends are not ported**, nor the LSP server, the
   REPL or the documentation generator.
+- **A leading byte-order mark is ignored.** A file is read without one, because an
+  editor on Windows writes it by default; upstream's lexer reports
+  `Unknown character` (U+FEFF) and rejects the file. A mark anywhere else is still
+  an unknown character.
 
 ## Notes
 
@@ -182,11 +191,15 @@ Deliberate, and documented at the point of use:
   hello with the standard library 870 → 845 ms, `effect_handlers_bench/nqueens` 1209 →
   1135 ms, `io/filesystem.effekt` 1127 → 1093 ms; the bundle is 6.2 MB instead of
   6.8 MB), which is why the gate scripts do it.
-- That optimized build needs `--stack-size=2000`: the normalizer, the substitution and
-  the parser recurse once per nested statement, and `filesystem.effekt` — the deepest
-  file in the corpus — reaches 245 levels in `rewrite_stmt`. Beyond ~430 nested
-  statements the parser overflows first, with the usual `RangeError`; the debug build's
-  ceiling is lower, and it is what the quick start above uses.
+- That optimized build needs `--stack-size=2000`: the parser, the normalizer and the
+  substitution recurse once per nested statement — and the normalizer once per statement
+  of a block — and at 2 MB the ceiling is a few hundred. 300 statements in one block
+  compile and 400 overflow; for nested `if`s the parser goes first, and 350 compile while
+  450 overflow. `filesystem.effekt`, the deepest file in the corpus, reaches 245 levels
+  in `rewrite_stmt`; the debug build's ceiling is lower, and it is what the quick start
+  above uses. Running out is reported as an error ("Ran out of stack space while
+  compiling"), not as a `RangeError` and a JavaScript stack trace; that diagnostic is
+  what surfaced the known failure in the status above.
 
 ## License
 

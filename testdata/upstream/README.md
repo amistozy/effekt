@@ -59,10 +59,18 @@ re-sync, which re-bases it.
 
 ## What does not pass
 
-At the synced revision the corpus is 468 of 469 positive tests, 91 of 91
+At the synced revision the corpus is 467 of 469 positive tests, 91 of 91
 benchmarks, 10 of 10 case studies, 7 of 7 without optimizations and 261 of 261
 negative tests. `stdlib/network/contract` compiles but prints a different
 message: node's `ECONNREFUSED` wording differs on this platform.
+
+One positive test is a *known failure*, listed by the script rather than counted:
+`pos/issue733`. The typer binds a cyclic value type there — `prune_value` follows
+the cycle forever — and the compiler runs out of stack. It counted as a pass
+until the harness started checking that a positive test produced a program: the
+crashed compile wrote nothing, and the `.check` file records no output either.
+Deleting the entry from the script's `$knownFailures` and raising the baseline is
+what a fix looks like; a full run says so itself once the test passes.
 
 Beyond the directories, `scripts/upstream.ps1` also runs upstream's
 `withoutOptimizations` list (`JavaScriptTests.scala`, seven programs:

@@ -76,6 +76,40 @@ pub fn compile_file(
   pipeline : Pipeline,
   config : Config,
 ) -> CompileResult {
+  let mut result : CompileResult = { output: None, messages: [], failed: true, }
+  if guard_host(() => result = compile_file_inner(opts, pipeline, config))
+    is Some(failure) {
+    host_failure(failure)
+  } else {
+    result
+  }
+}
+
+///|
+/// The diagnostic for a failure that escaped the compiler's own error handling:
+/// the runtime threw through it (see [[guard_host]]).
+fn host_failure(failure : HostFailure) -> CompileResult {
+  let message = match failure {
+    OutOfStack =>
+      Message::error(
+        Span::missing(),
+        "Ran out of stack space while compiling: the program is too large or too deeply nested for the stack",
+      ).help(
+        "The compiler recurses once per nested statement and once per statement of a block, so a large program needs a larger stack: run node with `--stack-size=4000` or more (see the README).",
+      )
+    Other(message) =>
+      Message::error(Span::missing(), "Internal compiler error: \{message}")
+  }
+  { output: None, messages: [message], failed: true, }
+}
+
+///|
+/// The compilation itself, without [[compile_file]]'s host guard.
+fn compile_file_inner(
+  opts : Options,
+  pipeline : Pipeline,
+  config : Config,
+) -> CompileResult {
   let ctx = Context(config)
   let messages : Array[Message] = []
   let result = try {

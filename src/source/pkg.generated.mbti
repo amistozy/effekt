@@ -406,7 +406,7 @@ pub struct Parser {
   diagnostics : Array[RecoverableDiagnostic]
   precedence : PrecedenceTable
 }
-pub fn Parser::Parser(Array[Token], @util.Source, Context) -> Self raise @util.EffektError
+pub fn Parser::Parser(Array[Token], @util.Source, Context) -> Self
 
 pub(all) enum PatternKind {
   AnyPattern(IdDef)
