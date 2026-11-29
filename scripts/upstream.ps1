@@ -49,10 +49,12 @@ $positiveBaseline = 468
 # them for the tests that only carry `// ERROR` comments; all 261 do, and four of
 # them word the message differently (`-ShowWording` lists those). `-Strict`
 # additionally compares the whole rendered diagnostic with upstream's recording
-# wherever there is a `.check` file; the baseline counts the tests that match, all
-# of whose renderings are identical to upstream's.
+# wherever there is a `.check` file — 214 of the 261 have one — so the strict
+# baseline counts those 214 and is 210: the four that word a message differently
+# are counted as not matching verbatim, and the 47 that carry only `// ERROR`
+# comments have nothing to compare against.
 $negativeBaseline = 261
-$negativeStrictBaseline = 257
+$negativeStrictBaseline = 210
 # `examples/benchmarks` is the third positive suite upstream runs on the JS
 # backend. Every benchmark runs in *test mode* (no command-line argument, see
 # `benchmarks/runner.effekt`): it computes a small result and prints it, which
@@ -558,20 +560,28 @@ foreach ($line in $results) {
     }
   } else {
     $negTotal++
+    # Only the negatives upstream recorded a `.check` file for can be compared
+    # verbatim; the 47 that carry only `// ERROR` comments are judged by
+    # severity, line and text alone and are not part of the strict count.
+    $hasCheck = $Strict -and (Test-Path (Join-Path $corpus ([IO.Path]::ChangeExtension($rel, ".check"))))
     if ($status -eq "strict") {
       # the test still matches by upstream's `validateErrors` criterion
       $negOk++
-      if ($Strict) {
+      if ($hasCheck) {
         $negStrictTotal++
         $negStrictDetails += "$rel`t$detail"
       }
     } elseif ($status -eq "ok") {
       $negOk++
-      if ($Strict) { $negStrictTotal++; $negStrictOk++ }
+      if ($hasCheck) { $negStrictTotal++; $negStrictOk++ }
     } elseif ($status -eq "wording") {
       $negOk++
       $negWording++
       $negWordingDetails += "$rel`t$detail"
+      if ($hasCheck) {
+        $negStrictTotal++
+        $negStrictDetails += "$rel`twording differs: $detail"
+      }
     }
     else {
       if (-not $failures.ContainsKey($detail)) { $failures[$detail] = @() }
@@ -587,7 +597,7 @@ Write-Host ("casestudies:             {0} of {1} run and match" -f $caseOk, $cas
 Write-Host ("without optimizations:   {0} of {1} run and match" -f $nooptOk, $nooptTotal) -ForegroundColor Cyan
 Write-Host ("negative (neg):          {0} of {1} match ({2} pass with different wording)" -f $negOk, $negTotal, $negWording) -ForegroundColor Cyan
 if ($Strict) {
-  Write-Host ("  of those, full text:   {0} of {1} `.check` files match exactly" -f $negStrictOk, $negStrictTotal) -ForegroundColor Cyan
+  Write-Host ("  of those, full text:   {0} of {1} with a `.check` file match exactly" -f $negStrictOk, $negStrictTotal) -ForegroundColor Cyan
 }
 if ($skipped.Count -gt 0) {
   Write-Host ("skipped:                 {0} tests that cannot pass on this platform" -f $skipped.Count) -ForegroundColor DarkGray
@@ -606,7 +616,7 @@ if ($ShowWording -and $negWordingDetails.Count -gt 0) {
 
 if ($Strict -and $negStrictDetails.Count -gt 0) {
   Write-Host ""
-  Write-Host "negative tests whose full diagnostic text differs (first differing line):" -ForegroundColor Yellow
+  Write-Host "negative tests whose full diagnostic text differs:" -ForegroundColor Yellow
   foreach ($entry in $negStrictDetails) {
     $parts = $entry.Split("`t")
     Write-Host ("  {0}" -f $parts[0])
