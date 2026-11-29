@@ -13,8 +13,9 @@
 
 ///|
 /// A failure that came from outside the compiler: the JavaScript runtime threw
-/// while the compiler was running.
-priv enum HostFailure {
+/// while the compiler was running. [[guard_host]] raises it, and `compile_file`
+/// turns it into a diagnostic, the way the phases' `EffektError` becomes one.
+priv suberror HostFailure {
   /// The engine ran out of stack: the program is too large or too deeply nested
   /// for the stack the compiler was given (see `guard_host_errors`).
   OutOfStack
@@ -57,14 +58,25 @@ extern "js" fn guard_host_errors(
   #| }
 
 ///|
-/// Runs `body` under [[guard_host_errors]]: `None` if it finished, the host
-/// failure it ran into otherwise.
-fn guard_host(body : () -> Unit) -> HostFailure? {
+/// Runs `body` under [[guard_host_errors]], raising the failure the runtime threw.
+///
+/// The two callbacks of [[guard_host_errors]] cannot raise: they are called from
+/// JavaScript, where a MoonBit error is a return value nobody reads. They record the
+/// failure instead, and this raises it once the call has returned.
+fn[T] guard_host(body : () -> T) -> T raise HostFailure {
+  let mut result : T? = None
   let mut failure : HostFailure? = None
-  guard_host_errors(body, () => failure = Some(OutOfStack), message => {
-    failure = Some(Other(message))
-  })
-  failure
+  guard_host_errors(
+    () => result = Some(body()),
+    () => failure = Some(OutOfStack),
+    message => failure = Some(Other(message)),
+  )
+  if failure is Some(f) {
+    raise f
+  }
+  // The runtime either returned from `body` (which set `result`) or threw at it
+  // (which set `failure`), so one of the two is always there.
+  result.unwrap()
 }
 
 ///|

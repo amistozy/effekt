@@ -15,17 +15,20 @@ fn recurse_without_end(n : Int32) -> Int32 {
 
 ///|
 test "the host guard reports the engine running out of stack" {
-  let failure = guard_host(() => ignore(recurse_without_end(0)))
-  match failure {
-    Some(OutOfStack) => ()
-    Some(Other(message)) => fail("expected stack exhaustion, got \{message}")
-    None => fail("expected the host guard to report a failure")
+  let mut out_of_stack = false
+  guard_host(() => ignore(recurse_without_end(0))) catch {
+    OutOfStack => out_of_stack = true
+    Other(message) => fail("expected stack exhaustion, got \{message}")
   }
+  assert_true(out_of_stack)
 }
 
 ///|
 test "the host guard passes a run through" {
   let mut ran = false
-  assert_true(guard_host(() => ran = true) is None)
+  guard_host(() => ran = true) catch {
+    OutOfStack => fail("did not expect the stack to run out")
+    Other(message) => fail("did not expect a host failure: \{message}")
+  }
   assert_true(ran)
 }

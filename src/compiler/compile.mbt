@@ -76,12 +76,8 @@ pub fn compile_file(
   pipeline : Pipeline,
   config : Config,
 ) -> CompileResult {
-  let mut result : CompileResult = { output: None, messages: [], failed: true, }
-  if guard_host(() => result = compile_file_inner(opts, pipeline, config))
-    is Some(failure) {
-    host_failure(failure)
-  } else {
-    result
+  guard_host(() => compile_file_inner(opts, pipeline, config)) catch {
+    failure => host_failure(failure)
   }
 }
 
