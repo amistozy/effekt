@@ -310,10 +310,7 @@ fn Typer::source_position_term(
     span,
     @source.TermKind::Call(@source.CallTarget::IdTarget(target), [], args, []),
   )
-  self.st.ann = {
-    ..self.st.ann,
-    implicit_calls: self.st.ann.implicit_calls.insert(call.uid, true),
-  }
+  self.st.ann.implicit_calls = self.st.ann.implicit_calls.insert(call.uid, true)
   self.ctx.assign_call_scope(call.uid, scope.scope)
   self.ctx.assign_call_imports(call.uid, scope.imports)
   self.ctx.assign_call_defaults(call.uid, scope.defaults)
@@ -416,10 +413,10 @@ fn Typer::implicit_block_term(
       self.ctx.assign_call_scope(callee.uid, scope.scope)
       self.ctx.assign_call_imports(callee.uid, scope.imports)
       self.ctx.assign_call_defaults(callee.uid, scope.defaults)
-      self.st.ann = {
-        ..self.st.ann,
-        implicit_calls: self.st.ann.implicit_calls.insert(callee.uid, true),
-      }
+      self.st.ann.implicit_calls = self.st.ann.implicit_calls.insert(
+        callee.uid,
+        true,
+      )
       let body = mk_stmt(span, @source.StmtKind::Return(callee))
       mk_term(span, @source.TermKind::BlockLiteral([], vparams, bparams, body))
     }

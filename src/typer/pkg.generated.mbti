@@ -23,19 +23,19 @@ pub fn value_type_key(@symbols.ValueType) -> String
 
 // Types and methods
 pub(all) struct Annotations {
-  value : @hashmap.HashMap[Int32, @symbols.ValueType]
-  block : @hashmap.HashMap[Int32, @symbols.BlockType]
-  effect : @hashmap.HashMap[Int32, @symbols.Effects]
-  capt : @hashmap.HashMap[Int32, @symbols.Captures]
-  type_args : @hashmap.HashMap[Int32, Array[@symbols.ValueType]]
-  bound_caps : @hashmap.HashMap[Int32, Array[@symbols.Sym]]
-  cap_receiver : @hashmap.HashMap[Int32, @symbols.Sym]
-  implicit_calls : @hashmap.HashMap[Int32, Bool]
-  cap_args : @hashmap.HashMap[Int32, Array[@symbols.Sym]]
-  impl_vargs : @hashmap.HashMap[Int32, Array[@source.Term]]
-  impl_bargs : @hashmap.HashMap[Int32, Array[@source.Term]]
-  tparams : @hashmap.HashMap[Int32, Array[@symbols.Sym]]
-  symbols : @hashmap.HashMap[Int32, @symbols.Sym]
+  mut value : @hashmap.HashMap[Int32, @symbols.ValueType]
+  mut block : @hashmap.HashMap[Int32, @symbols.BlockType]
+  mut effect : @hashmap.HashMap[Int32, @symbols.Effects]
+  mut capt : @hashmap.HashMap[Int32, @symbols.Captures]
+  mut type_args : @hashmap.HashMap[Int32, Array[@symbols.ValueType]]
+  mut bound_caps : @hashmap.HashMap[Int32, Array[@symbols.Sym]]
+  mut cap_receiver : @hashmap.HashMap[Int32, @symbols.Sym]
+  mut implicit_calls : @hashmap.HashMap[Int32, Bool]
+  mut cap_args : @hashmap.HashMap[Int32, Array[@symbols.Sym]]
+  mut impl_vargs : @hashmap.HashMap[Int32, Array[@source.Term]]
+  mut impl_bargs : @hashmap.HashMap[Int32, Array[@source.Term]]
+  mut tparams : @hashmap.HashMap[Int32, Array[@symbols.Sym]]
+  mut symbols : @hashmap.HashMap[Int32, @symbols.Sym]
 }
 pub fn Annotations::Annotations() -> Self
 

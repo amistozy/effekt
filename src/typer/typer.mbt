@@ -22,42 +22,42 @@
 /// overload candidate is a pointer assignment.
 pub(all) struct Annotations {
   /// Inferred value types (terms, patterns, definitions).
-  value : @hashmap.HashMap[Int32, ValueType]
+  mut value : @hashmap.HashMap[Int32, ValueType]
   /// Inferred block types.
-  block : @hashmap.HashMap[Int32, BlockType]
+  mut block : @hashmap.HashMap[Int32, BlockType]
   /// Inferred effects.
-  effect : @hashmap.HashMap[Int32, Effects]
+  mut effect : @hashmap.HashMap[Int32, Effects]
   /// Inferred captures.
-  capt : @hashmap.HashMap[Int32, Captures]
+  mut capt : @hashmap.HashMap[Int32, Captures]
   /// Inferred type arguments at call sites.
-  type_args : @hashmap.HashMap[Int32, Array[ValueType]]
+  mut type_args : @hashmap.HashMap[Int32, Array[ValueType]]
   /// Capabilities a binder has to bind (see `ExplicitCapabilities`).
-  bound_caps : @hashmap.HashMap[Int32, Array[Sym]]
+  mut bound_caps : @hashmap.HashMap[Int32, Array[Sym]]
   /// The capability a `Do` dispatches on.
-  cap_receiver : @hashmap.HashMap[Int32, Sym]
+  mut cap_receiver : @hashmap.HashMap[Int32, Sym]
   /// Call sites generated while instantiating an implicit argument. Overload
   /// resolution reports an ambiguity for those instead of picking the most
   /// specific candidate (upstream `GenerateImplicitArgs`).
-  implicit_calls : @hashmap.HashMap[Int32, Bool]
+  mut implicit_calls : @hashmap.HashMap[Int32, Bool]
   /// Capabilities passed to a call (bidirectional effects).
-  cap_args : @hashmap.HashMap[Int32, Array[Sym]]
+  mut cap_args : @hashmap.HashMap[Int32, Array[Sym]]
   /// Implicit value arguments inserted at a call site.
-  impl_vargs : @hashmap.HashMap[Int32, Array[Term]]
+  mut impl_vargs : @hashmap.HashMap[Int32, Array[Term]]
   /// Implicit block arguments inserted at a call site.
-  impl_bargs : @hashmap.HashMap[Int32, Array[Term]]
+  mut impl_bargs : @hashmap.HashMap[Int32, Array[Term]]
   /// The existential type parameters a constructor pattern binds. Every
   /// occurrence of the pattern binds its own fresh parameters, and an overload
   /// candidate re-checks the pattern it contains, so this belongs to the
   /// backtracked state: upstream #1618, where the parameters of the *last*
   /// attempt survived instead of the ones of the chosen candidate, and `#1129`
   /// reported a spurious escape.
-  tparams : @hashmap.HashMap[Int32, Array[Sym]]
+  mut tparams : @hashmap.HashMap[Int32, Array[Sym]]
   /// Symbols the type checker resolved while checking (an overloaded call id
   /// resolved to one candidate, an implicit argument's callee). They are part
   /// of the backtrackable state: a rolled-back overload candidate must not
   /// leave its choice behind, or the *next* candidate sees a call that is no
   /// longer overloaded (upstream keeps them in the same backtracked DB).
-  symbols : @hashmap.HashMap[Int32, Sym]
+  mut symbols : @hashmap.HashMap[Int32, Sym]
 }
 
 ///|
@@ -99,8 +99,8 @@ pub(all) struct TyperState {
   vt : CowMap[ValueType]
   bt : CowMap[BlockType]
   ct : CowMap[Captures]
-  /// Persistent, so a backup shares it and a write replaces it (see
-  /// `Annotations`).
+  /// Persistent maps behind a mutable struct: a backup copies the struct, a
+  /// write replaces one map (see `Annotations`).
   mut ann : Annotations
 }
 
@@ -121,7 +121,7 @@ fn TyperState::backup(self : TyperState) -> TyperState {
     vt: self.vt.snapshot(),
     bt: self.bt.snapshot(),
     ct: self.ct.snapshot(),
-    ann: self.ann,
+    ann: { ..self.ann, },
   }
 }
 
@@ -386,10 +386,7 @@ fn[T] Typer::panic(self : Typer, msg : String) -> T raise EffektError {
 /// candidate does not leave its choice behind; `commit` flushes the table into
 /// the `Context`.
 fn Typer::assign_symbol(self : Typer, uid : Int32, sym : Sym) -> Unit {
-  self.st.ann = {
-    ..self.st.ann,
-    symbols: self.st.ann.symbols.insert(uid, sym),
-  }
+  self.st.ann.symbols = self.st.ann.symbols.insert(uid, sym)
 }
 
 ///|
@@ -575,22 +572,22 @@ pub fn Typer::lookup_capture(self : Typer, s : Sym) -> Captures {
 
 ///|
 fn Typer::annotate_value(self : Typer, uid : Int32, t : ValueType) -> Unit {
-  self.st.ann = { ..self.st.ann, value: self.st.ann.value.insert(uid, t), }
+  self.st.ann.value = self.st.ann.value.insert(uid, t)
 }
 
 ///|
 fn Typer::annotate_block(self : Typer, uid : Int32, t : BlockType) -> Unit {
-  self.st.ann = { ..self.st.ann, block: self.st.ann.block.insert(uid, t), }
+  self.st.ann.block = self.st.ann.block.insert(uid, t)
 }
 
 ///|
 fn Typer::annotate_effects(self : Typer, uid : Int32, e : Effects) -> Unit {
-  self.st.ann = { ..self.st.ann, effect: self.st.ann.effect.insert(uid, e), }
+  self.st.ann.effect = self.st.ann.effect.insert(uid, e)
 }
 
 ///|
 fn Typer::annotate_capture(self : Typer, uid : Int32, c : Captures) -> Unit {
-  self.st.ann = { ..self.st.ann, capt: self.st.ann.capt.insert(uid, c), }
+  self.st.ann.capt = self.st.ann.capt.insert(uid, c)
 }
 
 // ---------------------------------------------------------------------------
@@ -977,10 +974,7 @@ fn Typer::bind_capabilities(
     self.focus
   }
   self.assert_orderable(types, span)
-  self.st.ann = {
-    ..self.st.ann,
-    bound_caps: self.st.ann.bound_caps.insert(uid, caps),
-  }
+  self.st.ann.bound_caps = self.st.ann.bound_caps.insert(uid, caps)
 }
 
 ///|
@@ -1027,10 +1021,7 @@ fn[T] Typer::binding_all_capabilities(
     _ => (caps, parent)
   }
   self.st.cap_scope = frame_parent
-  self.st.ann = {
-    ..self.st.ann,
-    bound_caps: self.st.ann.bound_caps.insert(uid, []),
-  }
+  self.st.ann.bound_caps = self.st.ann.bound_caps.insert(uid, [])
   (result, caps)
 }
 
@@ -1459,7 +1450,12 @@ fn Typer::commit(self : Typer) -> Unit {
     self.ctx.assign_capture(uid, u.prune_captures(c))
   }
   for uid, targs in self.st.ann.type_args {
-    self.ctx.assign_type_arguments(uid, targs.map(t => u.prune_value(t)))
+    // In place: the array belongs to the annotation this loop hands over, and
+    // every call has one, so a copy per call is not free.
+    for i in 0..<targs.length() {
+      targs[i] = u.prune_value(targs[i])
+    }
+    self.ctx.assign_type_arguments(uid, targs)
   }
   for uid, caps in self.st.ann.bound_caps {
     self.ctx.assign_bound_capabilities(uid, caps)
@@ -2341,10 +2337,10 @@ fn Typer::check_expr_kind(
       } else {
         effect
       }
-      self.st.ann = {
-        ..self.st.ann,
-        cap_receiver: self.st.ann.cap_receiver.insert(e.uid, capability),
-      }
+      self.st.ann.cap_receiver = self.st.ann.cap_receiver.insert(
+        e.uid,
+        capability,
+      )
       self.using_capture(
         @symbols.Captures::CaptureSetOf([capture_of_capability(capability)]),
       )
@@ -2611,10 +2607,10 @@ fn Typer::check_pattern_kind(
         // the backtrackable annotations, not in the `Context`: a rolled-back
         // overload candidate must not leave its own parameters behind
         // (upstream #1618).
-        self.st.ann = {
-          ..self.st.ann,
-          tparams: self.st.ann.tparams.insert(pattern.uid, fresh_existentials),
-        }
+        self.st.ann.tparams = self.st.ann.tparams.insert(
+          pattern.uid,
+          fresh_existentials,
+        )
       }
       let ctor_type = if sym.annotated_type() is Some(t) {
         t

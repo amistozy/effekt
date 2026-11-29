@@ -305,35 +305,29 @@ fn Typer::check_call_to(
     implicit_bargs.push(term)
   }
   if !implicit_vargs.is_empty() {
-    self.st.ann = {
-      ..self.st.ann,
-      impl_vargs: self.st.ann.impl_vargs.insert(call.uid, implicit_vargs),
-    }
+    self.st.ann.impl_vargs = self.st.ann.impl_vargs.insert(
+      call.uid,
+      implicit_vargs,
+    )
   }
   if !implicit_bargs.is_empty() {
-    self.st.ann = {
-      ..self.st.ann,
-      impl_bargs: self.st.ann.impl_bargs.insert(call.uid, implicit_bargs),
-    }
+    self.st.ann.impl_bargs = self.st.ann.impl_bargs.insert(
+      call.uid,
+      implicit_bargs,
+    )
   }
 
   // (6) the declared effects of the callee are effects of this call
   effs = eff_union(effs, inst.effs)
 
   // annotate the call node with the inferred type arguments
-  self.st.ann = {
-    ..self.st.ann,
-    type_args: self.st.ann.type_args.insert(call.uid, type_args),
-  }
+  self.st.ann.type_args = self.st.ann.type_args.insert(call.uid, type_args)
 
   // (7) find the capabilities for the effects of the callee
   let capabilities = canonical_order(inst.effs.distinct().effects).map(e => {
     self.capability_for(e, span)
   })
-  self.st.ann = {
-    ..self.st.ann,
-    cap_args: self.st.ann.cap_args.insert(call.uid, capabilities),
-  }
+  self.st.ann.cap_args = self.st.ann.cap_args.insert(call.uid, capabilities)
 
   let capt_params = capt_args[bargs.length() + implicit_bargs.length():].to_owned()
   for i in 0..<capt_params.length().min(capabilities.length()) {
@@ -595,8 +589,10 @@ fn Typer::resolve_scope(
   ],
   failures : ArrayView[FailedCandidate],
 ) -> TyRes[ValueType]? raise EffektError {
-  let undecided = failures.filter(f => f.undecided)
-  if successes.length() == 1 && undecided.is_empty() {
+  // The common case is a call that resolves: one candidate that type checks and
+  // no failures at all, which needs no array of the undecided ones.
+  let has_undecided = failures.any(f => f.undecided)
+  if successes.length() == 1 && !has_undecided {
     let (found, res, state, infos) = successes[0]
     self.st = state
     self.replay_infos(infos)
@@ -614,7 +610,8 @@ fn Typer::resolve_scope(
     // underlines the 7 characters of `typeTag`, not `typeTag()`.
     self.abort_message(self.ambiguous_overload_message(id.span, successes))
   }
-  if !undecided.is_empty() {
+  if has_undecided {
+    let undecided = failures.filter(f => f.undecided)
     // The candidates that type check and the ones that could not be decided
     // compete: upstream aborts with an `OverloadResolution` marked `undecided`,
     // whose claim says that a search reached its depth limit. The abort is itself

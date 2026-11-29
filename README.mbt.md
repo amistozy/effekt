@@ -216,6 +216,14 @@ Deliberate, and documented at the point of use:
   includes, the prelude modules themselves do not.
 - A `reset` returns to a continuation of its own arity: the JavaScript backend
   emits one `RETURN_n` per arity the program needs.
+- Building the compiler itself with `--release` compiles 4-5 % faster (865 ms
+  instead of 912 ms for `examples/hello.effekt` with the standard library, median
+  of 21 alternating runs; the bundle is 6.2 MB instead of 6.8 MB). It is not the
+  default yet because `libraries/common/io/filesystem.effekt` overflows the
+  JavaScript stack in that build: the optimizer's `Normalizer` walks the statement
+  chain recursively (`rewrite_stmt` → `reduce` → `rewrite_stmt`), and that walk is
+  at the stack limit. Making it iterative is what would let the gates and the
+  quick start above use `--release`.
 
 ## License
 

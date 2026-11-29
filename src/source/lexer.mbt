@@ -684,12 +684,31 @@ fn Lexer::string_like(
         return self.close_string(delimiter, contents, true, true, "")
       ('\r', '\n') if !delimiter.is_multiline() =>
         return self.close_string(delimiter, contents, true, true, "")
+      // A character no branch above matches is content. Copying the run of them
+      // in one `write_string` avoids a builder call per character, which is what
+      // the content of a string literal mostly is.
+      (c, _) if !is_string_special(c) => {
+        let from = self.offset
+        while !self.at_end_of_input() && !is_string_special(self.current_char) {
+          ignore(self.advance())
+        }
+        contents.write_string(self.slice(from, self.offset))
+      }
       // "normal" characters of a string
       (_, _) => contents.write_char(self.advance())
     }
   }
   // End of input reached
   self.close_string(delimiter, contents, true, true, "")
+}
+
+///|
+/// Whether a character can end a string literal, start an escape or an
+/// interpolation, or is one of the newlines a single-line or raw string ends at:
+/// exactly the characters the `match` in `string_like` looks at. Every other
+/// character is content, which is why a run of them can be copied at once.
+fn is_string_special(c : Char) -> Bool {
+  c == '\n' || c == '\r' || c == '"' || c == '\'' || c == '\\' || c == '$'
 }
 
 ///|
