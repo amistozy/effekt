@@ -32,3 +32,25 @@ test "the host guard passes a run through" {
   }
   assert_true(ran)
 }
+
+///|
+/// Throws a JavaScript error with `message`: what the compiler sees when something
+/// other than the engine fails. (A MoonBit panic reaches the guard too, but the
+/// runtime throws it as an `Error` with no message, so it cannot show what a
+/// message looks like.)
+extern "js" fn throw_for_test(message : String) -> Unit =
+  #| (message) => {
+  #|   throw new Error(message);
+  #| }
+
+///|
+/// Anything the runtime throws is reported with its own message, not as a stack
+/// overflow.
+test "the host guard reports another runtime exception" {
+  let mut message = ""
+  guard_host(() => throw_for_test("boom")) catch {
+    OutOfStack => fail("expected a message, not a stack overflow")
+    Other(reported) => message = reported
+  }
+  assert_eq(message, "boom")
+}

@@ -25,57 +25,68 @@ priv suberror HostFailure {
 }
 
 ///|
-/// Runs `body`, reporting a JavaScript exception that escapes it to one of the
-/// two callbacks.
+/// What [[guard_host_errors]] saw: a JavaScript object `{ ok, stack, message }`.
 ///
-/// A MoonBit `raise` is a *value* — the backend compiles it into a return — so
-/// nothing but the runtime itself can throw through `body`. The exception that
-/// happens in practice is the engine's `RangeError` when the stack is
-/// exhausted: the parser, the normalizer and the substitution recurse once per
-/// nested statement (the normalizer also once per statement of a block), so a
-/// large enough program overflows whatever stack `node` was started with — the
-/// README has the measurements. Without this, such a program kills the compiler
-/// with a JavaScript stack trace, which names the compiler's internals and not
-/// the problem.
-extern "js" fn guard_host_errors(
-  body : () -> Unit,
-  on_out_of_stack : () -> Unit,
-  on_other : (String) -> Unit,
-) -> Unit =
-  #| (body, onOutOfStack, onOther) => {
+/// Carrying the outcome back as a value — instead of calling back into MoonBit —
+/// is the way `moonbitlang/x/fs` passes a host failure across the FFI boundary, and
+/// it keeps the decision of what a failure *is* on this side: the JavaScript only
+/// describes it, and the MoonBit code below raises it.
+#external
+priv type HostOutcome
+
+///|
+extern "js" fn HostOutcome::is_ok(self : Self) -> Bool =
+  #| (outcome) => outcome.ok
+
+///|
+extern "js" fn HostOutcome::is_out_of_stack(self : Self) -> Bool =
+  #| (outcome) => outcome.stack
+
+///|
+extern "js" fn HostOutcome::message(self : Self) -> String =
+  #| (outcome) => outcome.message
+
+///|
+/// Runs `body`, describing the JavaScript exception that escapes it.
+///
+/// A MoonBit `raise` is a *value* — the backend compiles it into a return — so the
+/// only exception that can escape `body` is the runtime's own, and it has to be
+/// caught out here in JavaScript. The one that happens in practice is the engine's
+/// `RangeError` when the stack is exhausted: the parser, the normalizer and the
+/// substitution recurse once per nested statement (the normalizer also once per
+/// statement of a block), so a large enough program overflows whatever stack `node`
+/// was started with — the README has the measurements. Without this, such a
+/// program kills the compiler with a JavaScript stack trace, which names the
+/// compiler's internals and not the problem.
+extern "js" fn guard_host_errors(body : () -> Unit) -> HostOutcome =
+  #| (body) => {
   #|   try {
   #|     body();
+  #|     return { ok: true, stack: false, message: "" };
   #|   } catch (e) {
-  #|     // Node reports stack exhaustion as a RangeError ("Maximum call stack
-  #|     // size exceeded"). Its other RangeErrors — an invalid array length, say —
-  #|     // are ordinary bugs and are reported as such.
-  #|     if (e instanceof RangeError && /stack|recursion/i.test(String(e.message))) {
-  #|       onOutOfStack();
-  #|     } else {
-  #|       onOther(String((e && e.message) || e));
-  #|     }
+  #|     // Node reports stack exhaustion as a RangeError ("Maximum call stack size
+  #|     // exceeded"). Its other RangeErrors — an invalid array length, say — are
+  #|     // ordinary bugs and are reported as such.
+  #|     const stack =
+  #|       e instanceof RangeError && /stack|recursion/i.test(String(e.message));
+  #|     return { ok: false, stack, message: String((e && e.message) || e) };
   #|   }
   #| }
 
 ///|
-/// Runs `body` under [[guard_host_errors]], raising the failure the runtime threw.
+/// Runs `body` under [[guard_host_errors]], raising what the runtime threw.
 ///
-/// The two callbacks of [[guard_host_errors]] cannot raise: they are called from
-/// JavaScript, where a MoonBit error is a return value nobody reads. They record the
-/// failure instead, and this raises it once the call has returned.
+/// The value comes out through `result` because a foreign function cannot be
+/// polymorphic: the JavaScript side cannot be handed a `T` and give it back.
 fn[T] guard_host(body : () -> T) -> T raise HostFailure {
   let mut result : T? = None
-  let mut failure : HostFailure? = None
-  guard_host_errors(
-    () => result = Some(body()),
-    () => failure = Some(OutOfStack),
-    message => failure = Some(Other(message)),
-  )
-  if failure is Some(f) {
-    raise f
+  let outcome = guard_host_errors(() => result = Some(body()))
+  guard outcome.is_ok() else {
+    if outcome.is_out_of_stack() {
+      raise OutOfStack
+    }
+    raise Other(outcome.message())
   }
-  // The runtime either returned from `body` (which set `result`) or threw at it
-  // (which set `failure`), so one of the two is always there.
   result.unwrap()
 }
 

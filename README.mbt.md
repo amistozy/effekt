@@ -15,7 +15,7 @@ whole language compiles, not a subset.
 | Gate | Result |
 |---|---|
 | `moon check --target js -d` | type checks, warnings as errors |
-| `moon test --target js` | 293 unit tests |
+| `moon test --target js` | 294 unit tests |
 | `scripts/e2e.ps1` | 29 end-to-end checks |
 | `scripts/stdlib.ps1` | 49 of 49 standard library modules compile |
 | `scripts/upstream.ps1 -Strict` | 467 of 469 programs, 91 of 91 benchmarks, 10 of 10 case studies, 7 of 7 also without the optimizer, 261 of 261 rejections |
