@@ -82,6 +82,12 @@ fn bindings_to_stmt(bindings : ArrayView[Binding], body : Stmt) -> Stmt {
 ///|
 /// The binding monad: a value together with the bindings that have to be
 /// emitted before it can be used.
+///
+/// The combinators below take `raise?` functions: error polymorphism makes one
+/// combinator serve both the `Bind` pass, whose functions cannot fail (a failed
+/// type inference has already been caught and degraded to the unknown type) and
+/// the arity raiser, which walks the same monad but threads `EffektError` out of
+/// it. The error type is instantiated from the function that is passed.
 pub(all) struct Bind[A] {
   value : A
   bindings : Array[Binding]
@@ -93,17 +99,20 @@ pub fn[A] Bind::pure(value : A) -> Bind[A] {
 }
 
 ///|
-pub fn[A] Bind::run(self : Bind[A], f : (A) -> Stmt) -> Stmt {
+pub fn[A] Bind::run(self : Bind[A], f : (A) -> Stmt raise?) -> Stmt raise? {
   bindings_to_stmt(self.bindings, f(self.value))
 }
 
 ///|
-pub fn[A, B] Bind::map(self : Bind[A], f : (A) -> B) -> Bind[B] {
+pub fn[A, B] Bind::map(self : Bind[A], f : (A) -> B raise?) -> Bind[B] raise? {
   { value: f(self.value), bindings: self.bindings, }
 }
 
 ///|
-pub fn[A, B] Bind::flat_map(self : Bind[A], f : (A) -> Bind[B]) -> Bind[B] {
+pub fn[A, B] Bind::flat_map(
+  self : Bind[A],
+  f : (A) -> Bind[B] raise?,
+) -> Bind[B] raise? {
   let other = f(self.value)
   { value: other.value, bindings: self.bindings + other.bindings, }
 }
@@ -198,8 +207,8 @@ fn Bind::bind_app(
 ///|
 pub fn[S, T] Bind::traverse(
   l : ArrayView[S],
-  f : (S) -> Bind[T],
-) -> Bind[Array[T]] {
+  f : (S) -> Bind[T] raise?,
+) -> Bind[Array[T]] raise? {
   let values : Array[T] = []
   let bindings : Array[Binding] = []
   for x in l {

@@ -113,11 +113,11 @@ pub(all) struct Bind[A] {
 }
 pub fn Bind::bind_block(Block) -> Self[Block]
 pub fn Bind::delimit(Self[Stmt]) -> Stmt
-pub fn[A, B] Bind::flat_map(Self[A], (A) -> Self[B]) -> Self[B]
-pub fn[A, B] Bind::map(Self[A], (A) -> B) -> Self[B]
+pub fn[A, B] Bind::flat_map(Self[A], (A) -> Self[B] raise?) -> Self[B] raise?
+pub fn[A, B] Bind::map(Self[A], (A) -> B raise?) -> Self[B] raise?
 pub fn[A] Bind::pure(A) -> Self[A]
-pub fn[A] Bind::run(Self[A], (A) -> Stmt) -> Stmt
-pub fn[S, T] Bind::traverse(ArrayView[S], (S) -> Self[T]) -> Self[Array[T]]
+pub fn[A] Bind::run(Self[A], (A) -> Stmt raise?) -> Stmt raise?
+pub fn[S, T] Bind::traverse(ArrayView[S], (S) -> Self[T] raise?) -> Self[Array[T]] raise?
 
 pub(all) enum Binding {
   BindingVal(Array[@symbols.Sym], Stmt)

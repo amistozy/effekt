@@ -889,59 +889,6 @@ fn extern_result(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Bind combinators that may fail
-// ---------------------------------------------------------------------------
-//
-// Upstream's `Bind` combinators take pure functions, because `Type.inferType` is
-// total there. In this port the type inference can fail, so the combinators that
-// are used with a raising function get a variant here instead of being changed
-// in `bind.mbt`.
-
-///|
-/// `Bind::run` with a raising continuation.
-fn[A] run_raise(
-  b : Bind[A],
-  f : (A) -> Stmt raise EffektError,
-) -> Stmt raise EffektError {
-  bindings_to_stmt(b.bindings, f(b.value))
-}
-
-///|
-/// `Bind::map` with a raising function.
-fn[A, B] map_raise(
-  b : Bind[A],
-  f : (A) -> B raise EffektError,
-) -> Bind[B] raise EffektError {
-  { value: f(b.value), bindings: b.bindings, }
-}
-
-///|
-/// `Bind::flat_map` with a raising function.
-fn[A, B] flat_map_raise(
-  b : Bind[A],
-  f : (A) -> Bind[B] raise EffektError,
-) -> Bind[B] raise EffektError {
-  let other = f(b.value)
-  { value: other.value, bindings: b.bindings + other.bindings, }
-}
-
-///|
-/// `Bind::traverse` with a raising function.
-fn[S, T] traverse_raise(
-  xs : ArrayView[S],
-  f : (S) -> Bind[T] raise EffektError,
-) -> Bind[Array[T]] raise EffektError {
-  let values : Array[T] = []
-  let bindings : Array[Binding] = []
-  for x in xs {
-    let b = f(x)
-    values.push(b.value)
-    bindings.append(b.bindings)
-  }
-  { value: values, bindings, }
-}
-
 ///|
 /// The first element, if any (upstream `calls.take(1)`).
 fn[T] take_one(xs : Array[T]) -> Array[T] {
@@ -984,7 +931,7 @@ fn Raise::expr(
     Literal(_, _) => Bind::pure([e])
     PureApp(callee, targs, vargs) => self.pure_call(env, callee, targs, vargs)
     Make(data, tag, targs, vargs) =>
-      map_raise(self.exprs(env, vargs), es => {
+      Bind::map(self.exprs(env, vargs), es => {
         if self.is_flat(data) {
           es
         } else {
@@ -1003,7 +950,7 @@ fn Raise::exprs(
   env : Env,
   es : ArrayView[Expr],
 ) -> Bind[Array[Expr]] raise EffektError {
-  map_raise(traverse_raise(es, e => self.expr(env, e)), xs => xs.flatten())
+  Bind::map(Bind::traverse(es, e => self.expr(env, e)), xs => xs.flatten())
 }
 
 ///|
@@ -1016,7 +963,7 @@ fn Raise::packed(
   vargs : ArrayView[Expr],
 ) -> Bind[Array[Expr]] raise EffektError {
   let vparams = f.vparams
-  map_raise(self.argument_components(env, vargs), args => {
+  Bind::map(self.argument_components(env, vargs), args => {
     let out : Array[Expr] = []
     for i in 0..<args.length() {
       let tpe = if i < vparams.length() {
@@ -1073,7 +1020,7 @@ fn Raise::argument_components(
   env : Env,
   vargs : ArrayView[Expr],
 ) -> Bind[Array[Array[Expr]]] raise EffektError {
-  traverse_raise(vargs, e => self.expr(env, e))
+  Bind::traverse(vargs, e => self.expr(env, e))
 }
 
 ///|
@@ -1088,7 +1035,7 @@ fn Raise::componentwise_pure_call(
   u : ValueType,
 ) -> Bind[Array[Expr]] raise EffektError {
   let components = self.repr_value(u)
-  map_raise(self.argument_components(env, vargs), args => {
+  Bind::map(self.argument_components(env, vargs), args => {
     let arguments = self.component_arguments(f, args, components.length())
     let calls : Array[Expr] = []
     for j in 0..<components.length() {
@@ -1115,13 +1062,13 @@ fn Raise::componentwise_impure_call(
   u : ValueType,
 ) -> Bind[Array[Expr]] raise EffektError {
   let components = self.repr_value(u)
-  flat_map_raise(self.argument_components(env, vargs), args => {
+  Bind::flat_map(self.argument_components(env, vargs), args => {
     let arguments = self.component_arguments(f, args, components.length())
     let calls : Array[Bind[Expr]] = []
     for j in 0..<components.length() {
       calls.push(Bind::bind_app(callee, [components[j]], arguments[j], []))
     }
-    map_raise(traverse_raise(calls, b => b), results => {
+    Bind::map(Bind::traverse(calls, b => b), results => {
       // upstream `if mentions(f.ret, f.tparams.head) then results else
       // List(results.last)` — the impure case keeps the *last* of the
       // per-component calls, the pure case above keeps the first
@@ -1147,7 +1094,7 @@ fn Raise::pure_call(
   if componentwise_element(f, targs, self.containers, self.frozen) is Some(u) {
     self.componentwise_pure_call(env, f, callee, vargs, u)
   } else {
-    flat_map_raise(self.packed(env, f, vargs), arguments => {
+    Bind::flat_map(self.packed(env, f, vargs), arguments => {
       let call = PureApp(callee, targs.to_owned(), arguments)
       self.open(call, extern_result(f, targs))
     })
@@ -1168,12 +1115,12 @@ fn Raise::impure_call(
   if componentwise_element(f, targs, self.containers, self.frozen) is Some(u) {
     self.componentwise_impure_call(env, f, callee, vargs, u)
   } else {
-    flat_map_raise(self.packed(env, f, vargs), arguments => {
+    Bind::flat_map(self.packed(env, f, vargs), arguments => {
       let blocks : Array[Block] = []
       for b in bargs {
         blocks.push(self.block(env, b))
       }
-      flat_map_raise(Bind::bind_app(callee, targs, arguments, blocks), v => {
+      Bind::flat_map(Bind::bind_app(callee, targs, arguments, blocks), v => {
         self.open(v, extern_result(f, targs))
       })
     })
@@ -1202,7 +1149,7 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
         _ => Def(id, self.block(env, block), self.stmt(env, body))
       }
     Let(id, e, body) =>
-      run_raise(self.expr(env, e), es => {
+      Bind::run(self.expr(env, e), es => {
         let params = self.binders(id, e.infer_type())
         component_lets(
           "let \{id} = \{describe_expr(e)}",
@@ -1212,7 +1159,7 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
         )
       })
     ImpureApp(id, callee, targs, vargs, bargs, body) =>
-      run_raise(self.impure_call(env, callee, targs, vargs, bargs), es => {
+      Bind::run(self.impure_call(env, callee, targs, vargs, bargs), es => {
         let tpe = extern_result(self.extern_of(callee.id), targs)
         let params = self.binders(id, tpe)
         component_lets(
@@ -1222,7 +1169,7 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
           self.stmt(env.bind_value(id, params), body),
         )
       })
-    Return(exprs) => run_raise(self.exprs(env, exprs), es => Return(es))
+    Return(exprs) => Bind::run(self.exprs(env, exprs), es => Return(es))
     Val(ids, binding, body) => {
       let tpes = binding.infer_type()
       if tpes.length() != ids.length() {
@@ -1252,7 +1199,7 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
         // continuation the components of the original result
         BlockVar(bv) =>
           if self.externs.get(bv.id.uid()) is Some(f) {
-            run_raise(self.packed(env, f, vargs), arguments => {
+            Bind::run(self.packed(env, f, vargs), arguments => {
               let tmp = Sym::id(Name::local("tmp"))
               let tpe = extern_result(f, targs)
               let blocks : Array[Block] = []
@@ -1263,7 +1210,7 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
               Val(
                 [tmp],
                 App(Block::BlockVar(bv), targs, arguments, blocks),
-                run_raise(opened, es => Return(es)),
+                Bind::run(opened, es => Return(es)),
               )
             })
           } else {
@@ -1272,7 +1219,7 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
         _ => self.app_generic(env, callee, targs, vargs, bargs)
       }
     Invoke(callee, method, method_tpe, targs, vargs, bargs) =>
-      run_raise(self.exprs(env, vargs), vs => {
+      Bind::run(self.exprs(env, vargs), vs => {
         let blocks : Array[Block] = []
         for b in bargs {
           for block in self.blocks(env, b) {
@@ -1289,7 +1236,7 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
         )
       })
     If(cond, thn, els) =>
-      run_raise(self.expr(env, cond), cs => {
+      Bind::run(self.expr(env, cond), cs => {
         If(one_component(cs), self.stmt(env, thn), self.stmt(env, els))
       })
     Match(scrutinee, tpes, clauses, default) => {
@@ -1298,7 +1245,7 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
       if self.is_flat(scrutinee_tpe) {
         // the scrutinee is already open: bind its components to the clause
         // parameters
-        run_raise(self.expr(env, scrutinee), cs => {
+        Bind::run(self.expr(env, scrutinee), cs => {
           if clauses.length() == 1 {
             let lit = clauses[0].body
             let params : Array[Array[ValueParam]] = []
@@ -1328,7 +1275,7 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
           }
         })
       } else {
-        run_raise(self.expr(env, scrutinee), cs => {
+        Bind::run(self.expr(env, scrutinee), cs => {
           let raised_clauses : Array[Clause] = []
           for clause in clauses {
             raised_clauses.push(
@@ -1342,7 +1289,7 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
     }
     Region(lit) => Region(self.block_lit(env, lit))
     Alloc(id, init, region, body) =>
-      run_raise(self.expr(env, init), es => {
+      Bind::run(self.expr(env, init), es => {
         let refs = component_refs(id, es.length())
         let rest = self.stmt(env.bind_ref(id, refs), body)
         refs
@@ -1351,7 +1298,7 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
       })
     // all components share the capture of the original variable
     Var(ref, init, capture, body) =>
-      run_raise(self.expr(env, init), es => {
+      Bind::run(self.expr(env, init), es => {
         let refs = component_refs(ref, es.length())
         let rest = self.stmt(env.bind_ref(ref, refs), body)
         refs
@@ -1374,7 +1321,7 @@ fn Raise::stmt(self : Raise, env : Env, s : Stmt) -> Stmt raise EffektError {
       })
     }
     Put(ref, capt, value, body) =>
-      run_raise(self.expr(env, value), es => {
+      Bind::run(self.expr(env, value), es => {
         let refs = split_ref(ref, env)
         let rest = self.stmt(env, body)
         refs
@@ -1400,7 +1347,7 @@ fn Raise::app_generic(
   vargs : ArrayView[Expr],
   bargs : ArrayView[Block],
 ) -> Stmt raise EffektError {
-  run_raise(self.exprs(env, vargs), vs => {
+  Bind::run(self.exprs(env, vargs), vs => {
     let blocks : Array[Block] = []
     for b in bargs {
       for block in self.blocks(env, b) {
